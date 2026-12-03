@@ -132,7 +132,7 @@ def flux_rss() -> dict[str, list[dict]]:
                     "source": feedparser.parse(url).feed.get("title", url),
                     "date": date_pub,
                 })
-        articles.sort(key=lambda a: a["date"] or datetime.min.replace(tzinfo=timezone(None)),
+        articles.sort(key=lambda a: a["date"] or datetime.min.replace(tzinfo=timezone.utc),
                       reverse=True)
         sections[section] = articles[:CONFIG["nb_articles_par_flux"] * 2]
     return sections

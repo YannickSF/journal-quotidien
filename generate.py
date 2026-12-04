@@ -61,6 +61,10 @@ CONFIG = {
             "https://www.lemondeinformatique.fr/rss/rss.xml",
             "https://feeds.arstechnica.com/arstechnica/index",
         ],
+        "Hacker News (sélection)": [
+            # Flux communautaire de news.ycombinator.com : articles avec 100+ points
+            "https://hnrss.org/frontpage?points=100",
+        ],
         "Sciences": [
             "https://www.science-et-vie.com/feed",
             "https://phys.org/rss-feed/",
@@ -68,11 +72,11 @@ CONFIG = {
     },
 }
 
-# Densité : nombre d'articles retenus par section et longueur des résumés
+# Densité : nombre d'articles par page thématique et longueur des résumés
 DENSITES = {
-    "compact":   {"articles": 2, "resume": 150},
-    "standard":  {"articles": 4, "resume": 300},
-    "extended":  {"articles": 6, "resume": 450},
+    "compact":   {"articles": 1, "resume": 150},
+    "standard":  {"articles": 2, "resume": 300},
+    "extended":  {"articles": 4, "resume": 450},
 }
 
 # Banque de mots du jour : un mot différent chaque jour, en cyclant sur la liste
@@ -171,6 +175,55 @@ def quiz_du_matin() -> dict | None:
 
 # ---------------------------------------------------------------- articles ---
 
+# Mots-outils typiques pour détecter la langue d'un article
+_MOTS_FR = (" le ", " la ", " les ", " des ", " une ", " et ", " est ", " dans ",
+            " pour ", " avec ", " sur ", " qui ", " que ", " pas ", " plus ",
+            " nous ", " vous ", " ont ", " été ", " leur ", " cette ")
+_MOTS_EN = (" the ", " and ", " of ", " to ", " in ", " is ", " that ", " for ",
+            " with ", " this ", " are ", " from ", " has ", " have ", " was ", " will ")
+# Boilerplate à éliminer des textes récupérés
+_BOILERPLATE = [
+    r"lire la suite.{0,20}", r"continue reading.{0,20}", r"read more.{0,20}",
+    r"click here.{0,20}", r"en savoir plus.{0,30}",
+    r"accepter.{0,20}cookie.{0,40}", r"cookie[s]?.{0,60}consent.{0,60}",
+    r"se connecter", r"s?abonnez[- ]vous.{0,60}", r"newsletter.{0,80}",
+    r"partager.{0,20}sur", r"suivez[- ]nous.{0,40}", r"tous droits r[ée]serv[ée]s",
+    r"publicit[ée]{0,20}", r"mentions l[ée]gales.{0,40}", r"politique de confidentialit[ée]",
+    r"your email address", r"sign up", r"subscribe to",
+]
+
+
+def _est_francais(texte: str) -> bool:
+    """Détection heuristique : un article est retenu si le français domine."""
+    t = " " + texte.lower() + " "
+    fr = sum(t.count(m) for m in _MOTS_FR)
+    en = sum(t.count(m) for m in _MOTS_EN)
+    return fr >= en and fr >= 2
+
+
+def _nettoie(texte: str) -> str:
+    """Nettoyage maximal : entités HTML, balises résiduelles, boilerplate,
+    espaces multiples. Renvoie un texte brut propre."""
+    # entités HTML (deux passes pour les encodages doubles &amp;eacute;)
+    for _ in range(2):
+        texte = html.unescape(texte)
+    # balises et scripts résiduels, commentaires HTML
+    texte = re.sub(r"<!--.*?-->", " ", texte, flags=re.S)
+    texte = re.sub(r"<(script|style|iframe)[^>]*>.*?</\1>", " ", texte,
+                   flags=re.S | re.I)
+    texte = re.sub(r"<br\s*/?>", "\n", texte, flags=re.I)
+    texte = re.sub(r"<[^>]+>", " ", texte)
+    # boilerplate editorial et technique
+    bas = "|".join(_BOILERPLATE)
+    texte = re.sub(bas, " ", texte, flags=re.I)
+    # caractères parasites et espaces
+    texte = re.sub(r"[\u200b\u200e\u2028\u2029\xa0]", " ", texte)
+    texte = re.sub(r"[ \t]+", " ", texte)
+    texte = re.sub(r" ?\n ?", "\n", texte)
+    texte = re.sub(r"\n{2,}", "\n", texte)
+    return texte.strip()
+
+
 def _texte_complet(url: str, secours: str) -> str:
     """Récupère le texte de l'article : priorité au contenu RSS enrichi,
     sinon télécharge la page et en extrait les paragraphes."""
@@ -182,8 +235,7 @@ def _texte_complet(url: str, secours: str) -> str:
         page = re.sub(r"<(script|style|nav|header|footer|aside)[^>]*>.*?</\1>",
                       "", page, flags=re.S | re.I)
         paragraphes = re.findall(r"<p[^>]*>(.*?)</p>", page, flags=re.S | re.I)
-        texte = " ".join(html.unescape(re.sub("<[^>]+>", " ", p)).strip()
-                        for p in paragraphes)
+        texte = " ".join(_nettoie(p) for p in paragraphes if len(p) > 60)
         texte = re.sub(r"\s+", " ", texte).strip()
         return texte[:CONFIG["longueur_article"]] if len(texte) > 200 else secours
     except Exception:
@@ -197,38 +249,46 @@ def flux_rss() -> dict[str, list[dict]]:
     for section, urls in CONFIG["flux_rss"].items():
         articles = []
         for url in urls:
-            for e in feedparser.parse(url).entries[:dens["articles"]]:
+            flux = feedparser.parse(url)
+            titre_flux = flux.feed.get("title", url)
+            # 3x plus de candidats que nécessaire : on saute les articles
+            # non français ou trop courts, et on prend les suivants
+            for e in flux.entries[:dens["articles"] * 3]:
+                if len(articles) >= dens["articles"]:
+                    break
                 date_pub = None
                 if getattr(e, "published", None):
                     try:
                         date_pub = parsedate_to_datetime(e.published)
                     except Exception:
                         pass
-                resume = html.unescape(re.sub(
-                    "<[^>]+>", " ", e.get("summary", "")))
+                titre = _nettoie(re.sub("<[^>]+>", " ", e.get("title", "")))
+                resume = _nettoie(e.get("summary", ""))
                 resume = re.sub(r"\s+", " ", resume)[:dens["resume"]].strip()
                 contenu = ""
                 if getattr(e, "content", None):
-                    contenu = html.unescape(re.sub(
-                        "<[^>]+>", " ", e.content[0].value))
-                    contenu = re.sub(r"\s+", " ", contenu).strip()
+                    contenu = re.sub(r"\s+", " ", _nettoie(e.content[0].value)).strip()
                 texte = contenu or resume
+                # filtre : français uniquement, texte exploitable, propre
+                if not titre or not _est_francais(titre + " " + texte):
+                    continue
+                if len(_nettoie(texte)) < 120:
+                    continue
                 articles.append({
-                    "titre": html.unescape(re.sub("<[^>]+>", "", e.get("title", ""))),
+                    "titre": titre,
                     "resume": resume,
-                    "texte": texte,
+                    "texte": re.sub(r"\s+", " ", texte).strip(),
                     "lien": e.get("link", ""),
-                    "source": feedparser.parse(url).feed.get("title", url),
+                    "source": titre_flux,
                     "date": date_pub,
                 })
         articles.sort(key=lambda a: a["date"] or datetime.min.replace(tzinfo=timezone.utc),
                       reverse=True)
-        articles = articles[:dens["articles"] * 2]
         # enrichit les articles retenus avec le texte complet
         for a in articles:
             if a["resume"] and len(a["texte"]) < len(a["resume"]) * 2:
                 a["texte"] = _texte_complet(a["lien"], a["resume"])
-            a["texte"] = a["texte"][:CONFIG["longueur_article"]]
+            a["texte"] = _nettoie(a["texte"])[:CONFIG["longueur_article"]]
         sections[section] = articles
     return sections
 
@@ -278,6 +338,9 @@ article.journal .meta { font-size: 7.5pt; color: #555; font-style: italic;
                        border-bottom: 1px dotted #999; padding-bottom: 3px;
                        margin-bottom: 4px; }
 article.journal p { margin: 4px 0; text-align: justify; }
+/* texte des articles sur deux colonnes : plus de fond par page */
+article.journal .colonnes { column-count: 2; column-gap: 14px;
+                            column-rule: 1px solid #ccc; }
 .suite { font-size: 8pt; font-style: italic; }
 a { color: inherit; text-decoration: none; }
 
@@ -300,57 +363,57 @@ body { color: #000; background: #fff; }
 """
 
 
-def _cartes_une(sections: dict) -> str:
-    """Sélectionne l'article de une et les cartes secondaires."""
-    toutes = [(s, a) for s, arts in sections.items() for a in arts]
+def _une(journal: dict) -> str:
+    """La une, sur une seule page : article vedette, encarts pratiques,
+    puis une rangée de cartes résumés."""
+    e = html.escape
+    toutes = [(s, a) for s, arts in journal["flux"].items() for a in arts]
     if not toutes:
         return "<div class='une'><p>Aucun article aujourd'hui.</p></div>"
-    e = html.escape
+
+    # rang 1 : article vedette + colonne d'encarts (météo, mot du jour)
     une = toutes[0][1]
     html_une = (
         f"<div class='rang'><div class='carte-une'>"
         f"<div class='source'>{e(une['source'])} · À la une</div>"
         f"<h2>{e(une['titre'])}</h2>"
-        f"<p>{e(une['resume'][:400])}…</p></div>")
-    secondaires = toutes[1:5]
-    if secondaires:
-        html_une += "<div class='colonne-une'>"
-        for _, a in secondaires:
-            html_une += (f"<div class='encart'><h3>{e(a['source'])}</h3>"
-                         f"<p><b>{e(a['titre'])}</b></p></div>")
-        html_une += "</div>"
-    html_une += "</div>"
-    # rangée de cartes résumés
-    if toutes[5:8]:
-        html_une += "<div class='rang'>"
-        for _, a in toutes[5:8]:
-            html_une += (f"<div class='carte'><div class='source'>{e(a['source'])}</div>"
-                         f"<h4>{e(a['titre'])}</h4>"
-                         f"<p>{e(a['resume'][:150])}…</p></div>")
-        html_une += "</div>"
-    return f"<div class='une'>{html_une}</div>"
-
-
-def _encarts(journal: dict) -> str:
-    """Encarts agenda / météo / mot du jour / quiz pour la une."""
-    e = html.escape
+        f"<p>{e(une['resume'][:350])}…</p></div>")
     m = journal["meteo"]
-    blocs = [f"<div class='encart encart-gris'><h3>Météo</h3>"
-              f"<div class='meteo-ligne'>{e(CONFIG['ville'])}<br>"
-              f"{m['tmin']}–{m['tmax']} °C · {m['pluie']} mm</div></div>"]
-    if journal["agenda"]:
-        evts = "".join(f"<div class='evt'><span class='h'>{e(x['heure'])}</span> "
-                       f"{e(x['titre'])}</div>" for x in journal["agenda"][:6])
-        blocs.append(f"<div class='encart'><h3>Agenda du jour</h3>{evts}</div>")
+    html_une += ("<div class='colonne-une'>"
+                 f"<div class='encart encart-gris'><h3>Météo</h3>"
+                 f"<div class='meteo-ligne'>{e(CONFIG['ville'])}<br>"
+                 f"{m['tmin']}–{m['tmax']} °C · {m['pluie']} mm</div></div>")
     if journal.get("mot"):
-        blocs.append(f"<div class='encart'><h3>Le mot du jour</h3>"
+        html_une += (f"<div class='encart'><h3>Le mot du jour</h3>"
                      f"<p><b>{e(journal['mot']['mot'])}</b> — "
                      f"{e(journal['mot']['definition'])}</p></div>")
+    html_une += "</div></div>"
+
+    # rang 2 : agenda + quiz côte à côte
+    blocs_bas = []
+    if journal["agenda"]:
+        evts = "".join(f"<div class='evt'><span class='h'>{e(x['heure'])}</span> "
+                       f"{e(x['titre'])}</div>" for x in journal["agenda"][:5])
+        blocs_bas.append(f"<div class='encart'><h3>Agenda du jour</h3>{evts}</div>")
+    else:
+        blocs_bas.append("<div class='encart'><h3>Agenda du jour</h3>"
+                         "<p>Rien de prévu aujourd'hui.</p></div>")
     if journal.get("quiz"):
-        blocs.append(f"<div class='encart quiz'><h3>Quiz du matin</h3>"
-                     f"<p>{e(journal['quiz']['question'])}</p>"
-                     f"<p class='reponse'>{e(journal['quiz']['reponse'])}</p></div>")
-    return f"<div class='rang'>{''.join(blocs)}</div>"
+        blocs_bas.append(f"<div class='encart quiz'><h3>Quiz du matin</h3>"
+                         f"<p>{e(journal['quiz']['question'])}</p>"
+                         f"<p class='reponse'>{e(journal['quiz']['reponse'])}</p></div>")
+    if blocs_bas:
+        html_une += f"<div class='rang'>{''.join(blocs_bas)}</div>"
+
+    # rang 3 : cartes résumés (3 articles suivants)
+    if toutes[1:4]:
+        html_une += "<div class='rang'>"
+        for _, a in toutes[1:4]:
+            html_une += (f"<div class='carte'><div class='source'>{e(a['source'])}</div>"
+                         f"<h4>{e(a['titre'])}</h4>"
+                         f"<p>{e(a['resume'][:160])}…</p></div>")
+        html_une += "</div>"
+    return f"<div class='une'>{html_une}</div>"
 
 
 def page_html(journal: dict, css: str = CSS) -> str:
@@ -360,8 +423,7 @@ def page_html(journal: dict, css: str = CSS) -> str:
         f"<div class='manchette'><h1>{e(CONFIG['titre'])}</h1>"
         f"<div class='ligne-edition'><span>{e(CONFIG['ville'])}</span>"
         f"<span>{e(CONFIG['sous_titre'])}</span><span>Édition du lecteur</span></div></div>",
-        _cartes_une(journal["flux"]),
-        _encarts(journal),
+        _une(journal),
     ]
     for section, arts in journal["flux"].items():
         if not arts:
@@ -369,7 +431,7 @@ def page_html(journal: dict, css: str = CSS) -> str:
         corps = "".join(
             f"<article class='journal'><h2>{e(a['titre'])}</h2>"
             f"<div class='meta'>{e(a['source'])} · {e(section)}</div>"
-            f"<p>{e(a['texte'])}</p>"
+            f"<div class='colonnes'><p>{e(a['texte'])}</p></div>"
             f"<p class='suite'>Source : {e(a['lien'])}</p></article>"
             for a in arts)
         parties.append(f"<div class='page'><h1 class='section'>{e(section)}</h1>{corps}</div>")

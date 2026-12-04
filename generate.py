@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
-"""Journal quotidien : agrège agenda, météo et flux RSS,
-plus mot du jour et quiz, puis génère un journal au style presse
-en HTML + PDF + EPUB, avec une édition e-ink à fort contraste.
+"""Journal quotidien : agrège agenda, météo et flux RSS, plus mot du jour et
+quiz, puis génère un journal au style grand quotidien (une en cartes et
+encarts, une page par thématique avec articles complets) en HTML + PDF +
+EPUB, avec une édition e-ink à fort contraste.
 
 À déposer à la racine d'un dépôt GitHub (ex. journal-quotidien) et à lancer
 chaque matin via GitHub Actions. Les fichiers sont publiés dans docs/ et servis
@@ -18,7 +19,7 @@ Dépendances (requirements.txt) :
 
 Secrets/actions attendus :
     GOOGLE_CREDENTIALS : JSON du compte de service (Calendar en lecture)
-    MISTRAL_API_KEY    : optionnel, active les résumés IA des articles
+    MISTRAL_API_KEY    : optionnel, active les quiz et résumés IA
 """
 
 from __future__ import annotations
@@ -29,7 +30,7 @@ import json
 import os
 import re
 import sys
-from datetime import date, datetime, timedelta, timezone
+from datetime import datetime, timedelta, timezone
 from email.utils import parsedate_to_datetime
 
 import feedparser
@@ -48,6 +49,9 @@ CONFIG = {
     "calendrier_id": "primary",
     # Densité : "compact" (~10 min), "standard" (~20 min), "extended" (~30 min)
     "densite": "standard",
+    # Récupérer le texte complet des articles depuis le site source
+    "recuperer_texte": True,
+    "longueur_article": 3500,   # caractères max par article dans les pages
     "flux_rss": {
         "Guadeloupe / Antilles": [
             "https://la1ere.francetvinfo.fr/guadeloupe/rss",
@@ -103,7 +107,6 @@ def meteo() -> dict:
 def google_service(scope: str):
     """Client Google authentifié depuis le secret GOOGLE_CREDENTIALS."""
     from google.oauth2 import service_account
-    from googleapiclient.discovery import build
     creds = service_account.Credentials.from_service_account_info(
         json.loads(base64.b64decode(os.environ["GOOGLE_CREDENTIALS"]).decode())
         if not os.environ["GOOGLE_CREDENTIALS"].strip().startswith("{")
@@ -132,36 +135,6 @@ def agenda() -> list[dict]:
     except Exception as exc:
         print(f"[warn] agenda indisponible : {exc}", file=sys.stderr)
         return []
-
-
-# ---------------------------------------------------------------- rendu -----
-
-def flux_rss() -> dict[str, list[dict]]:
-    """Récupère et trie les derniers articles de chaque flux, selon la densité."""
-    dens = DENSITES.get(CONFIG["densite"], DENSITES["standard"])
-    sections = {}
-    for section, urls in CONFIG["flux_rss"].items():
-        articles = []
-        for url in urls:
-            for e in feedparser.parse(url).entries[:dens["articles"]]:
-                date_pub = None
-                if getattr(e, "published", None):
-                    try:
-                        date_pub = parsedate_to_datetime(e.published)
-                    except Exception:
-                        pass
-                articles.append({
-                    "titre": html.unescape(re.sub("<[^>]+>", "", e.get("title", ""))),
-                    "resume": html.unescape(re.sub(
-                        "<[^>]+>", "", e.get("summary", ""))[:dens["resume"]]),
-                    "lien": e.get("link", ""),
-                    "source": feedparser.parse(url).feed.get("title", url),
-                    "date": date_pub,
-                })
-        articles.sort(key=lambda a: a["date"] or datetime.min.replace(tzinfo=timezone.utc),
-                      reverse=True)
-        sections[section] = articles[:dens["articles"] * 2]
-    return sections
 
 
 def mot_du_jour() -> dict | None:
@@ -196,97 +169,211 @@ def quiz_du_matin() -> dict | None:
         print(f"[warn] quiz indisponible : {exc}", file=sys.stderr)
         return None
 
+# ---------------------------------------------------------------- articles ---
 
-def resume_ia(texte: str) -> str | None:
-    """Résumé court via Mistral API (optionnel : requiert MISTRAL_API_KEY)."""
-    if not os.environ.get("MISTRAL_API_KEY"):
-        return None
+def _texte_complet(url: str, secours: str) -> str:
+    """Récupère le texte de l'article : priorité au contenu RSS enrichi,
+    sinon télécharge la page et en extrait les paragraphes."""
+    if not CONFIG["recuperer_texte"]:
+        return secours
     try:
-        from mistralai import Mistral
-        rep = Mistral(api_key=os.environ["MISTRAL_API_KEY"])
-        out = rep.chat.complete(
-            model="mistral-small-latest",
-            messages=[{"role": "user", "content":
-                       f"Résume en une phrase percutante, en français :\n{texte}"}])
-        return out.choices[0].message.content.strip()
-    except Exception as exc:
-        print(f"[warn] résumé IA : {exc}", file=sys.stderr)
-        return None
+        page = requests.get(url, timeout=20,
+                            headers={"User-Agent": "Mozilla/5.0 (journal perso)"}).text
+        page = re.sub(r"<(script|style|nav|header|footer|aside)[^>]*>.*?</\1>",
+                      "", page, flags=re.S | re.I)
+        paragraphes = re.findall(r"<p[^>]*>(.*?)</p>", page, flags=re.S | re.I)
+        texte = " ".join(html.unescape(re.sub("<[^>]+>", " ", p)).strip()
+                        for p in paragraphes)
+        texte = re.sub(r"\s+", " ", texte).strip()
+        return texte[:CONFIG["longueur_article"]] if len(texte) > 200 else secours
+    except Exception:
+        return secours
 
-# ---------------------------------------------------------------- rendu -----
+
+def flux_rss() -> dict[str, list[dict]]:
+    """Récupère et trie les derniers articles de chaque flux, selon la densité."""
+    dens = DENSITES.get(CONFIG["densite"], DENSITES["standard"])
+    sections = {}
+    for section, urls in CONFIG["flux_rss"].items():
+        articles = []
+        for url in urls:
+            for e in feedparser.parse(url).entries[:dens["articles"]]:
+                date_pub = None
+                if getattr(e, "published", None):
+                    try:
+                        date_pub = parsedate_to_datetime(e.published)
+                    except Exception:
+                        pass
+                resume = html.unescape(re.sub(
+                    "<[^>]+>", " ", e.get("summary", "")))
+                resume = re.sub(r"\s+", " ", resume)[:dens["resume"]].strip()
+                contenu = ""
+                if getattr(e, "content", None):
+                    contenu = html.unescape(re.sub(
+                        "<[^>]+>", " ", e.content[0].value))
+                    contenu = re.sub(r"\s+", " ", contenu).strip()
+                texte = contenu or resume
+                articles.append({
+                    "titre": html.unescape(re.sub("<[^>]+>", "", e.get("title", ""))),
+                    "resume": resume,
+                    "texte": texte,
+                    "lien": e.get("link", ""),
+                    "source": feedparser.parse(url).feed.get("title", url),
+                    "date": date_pub,
+                })
+        articles.sort(key=lambda a: a["date"] or datetime.min.replace(tzinfo=timezone.utc),
+                      reverse=True)
+        articles = articles[:dens["articles"] * 2]
+        # enrichit les articles retenus avec le texte complet
+        for a in articles:
+            if a["resume"] and len(a["texte"]) < len(a["resume"]) * 2:
+                a["texte"] = _texte_complet(a["lien"], a["resume"])
+            a["texte"] = a["texte"][:CONFIG["longueur_article"]]
+        sections[section] = articles
+    return sections
+
+# ----------------------------------------------------------------- rendu ----
 
 CSS = """
-@page { size: 6in 9in; margin: 0.55in; }
-body { font-family: Georgia, 'Times New Roman', serif; color: #1a1a1a;
-       line-height: 1.45; font-size: 10.5pt; }
-header { text-align: center; border-bottom: 3px double #1a1a1a;
-         padding-bottom: 8px; margin-bottom: 14px; }
-header h1 { font-size: 26pt; margin: 0; letter-spacing: 2px; }
-header .sous-titre { font-style: italic; font-size: 10pt; }
-.colophon { font-size: 8pt; text-transform: uppercase; letter-spacing: 1px; }
-section { margin-bottom: 16px; }
-h2 { font-variant: small-caps; letter-spacing: 2px; border-bottom: 1px solid #1a1a1a;
-     font-size: 13pt; margin: 12px 0 6px; }
-.evt { border-left: 3px solid #888; padding-left: 8px; margin: 6px 0; }
-.evt .h { font-weight: bold; }
-.meteo { display: flex; gap: 16px; font-size: 11pt; }
-article { margin: 8px 0; }
-article h3 { font-size: 11.5pt; margin: 0; }
-article .source { font-size: 8pt; color: #555; font-style: italic; }
-article p { margin: 3px 0; text-align: justify; }
+@page { size: 6in 9in; margin: 0.5in 0.55in; }
+body { font-family: Georgia, 'Times New Roman', serif; color: #141414;
+       line-height: 1.45; font-size: 9.5pt; margin: 0; }
+
+/* --- manchette --- */
+.manchette { text-align: center; border-bottom: 4px double #141414;
+             padding-bottom: 6px; margin-bottom: 8px; }
+.manchette h1 { font-size: 24pt; margin: 0; letter-spacing: 3px;
+                font-variant: small-caps; }
+.manchette .ligne-edition { font-size: 7.5pt; text-transform: uppercase;
+                           letter-spacing: 2px; border-top: 1px solid #141414;
+                           margin-top: 5px; padding-top: 4px;
+                           display: flex; justify-content: space-between; }
+
+/* --- une : cartes et encarts --- */
+.une { margin-bottom: 10px; }
+.rang { display: flex; gap: 8px; margin-bottom: 8px; }
+.carte-une { flex: 2.2; border-top: 3px solid #141414; padding-top: 4px; }
+.carte-une h2 { font-size: 15pt; line-height: 1.2; margin: 4px 0; font-weight: bold; }
+.colonne-une { flex: 1; display: flex; flex-direction: column; gap: 8px; }
+.encart { border: 1.5px solid #141414; padding: 6px 8px; }
+.encart h3 { font-size: 8pt; text-transform: uppercase; letter-spacing: 1.5px;
+             margin: 0 0 4px; border-bottom: 1px solid #141414; }
+.encart p, .encart div { font-size: 8.5pt; margin: 2px 0; }
+.encart-gris { border: none; background: #ececec; }
+
+.carte { flex: 1; border-top: 1px solid #141414; padding-top: 4px; }
+.carte h4 { font-size: 10.5pt; margin: 2px 0; line-height: 1.25; }
+.carte .source { font-size: 7pt; color: #555; font-style: italic; }
+.carte p { font-size: 8.5pt; margin: 3px 0; }
+
+/* --- pages thématiques --- */
+.page { page-break-before: always; }
+.page h1.section { text-align: center; font-variant: small-caps; font-size: 16pt;
+                  border-bottom: 3px double #141414; padding-bottom: 4px;
+                  margin: 0 0 8px; letter-spacing: 2px; }
+article.journal { margin: 10px 0; border-top: 1px solid #999; padding-top: 6px; }
+article.journal:first-of-type { border-top: none; }
+article.journal h2 { font-size: 12.5pt; margin: 0 0 2px; line-height: 1.2; }
+article.journal .meta { font-size: 7.5pt; color: #555; font-style: italic;
+                       border-bottom: 1px dotted #999; padding-bottom: 3px;
+                       margin-bottom: 4px; }
+article.journal p { margin: 4px 0; text-align: justify; }
+.suite { font-size: 8pt; font-style: italic; }
 a { color: inherit; text-decoration: none; }
-.mot { font-size: 11pt; }
-.mot .terme { font-weight: bold; font-variant: small-caps; }
-.quiz .question { font-style: italic; }
-.quiz .reponse { font-size: 8pt; color: #444; transform: rotate(180deg);
-                 display: inline-block; }
+
+.evt { border-left: 3px solid #141414; padding-left: 6px; margin: 4px 0;
+       font-size: 8.5pt; }
+.evt .h { font-weight: bold; }
+.meteo-ligne { font-size: 9.5pt; }
+.quiz p { font-size: 8.5pt; }
+.quiz .reponse { font-size: 7pt; color: #444; transform: rotate(180deg);
+                 display: inline-block; margin-top: 4px; }
+footer.journal { text-align: center; font-size: 7.5pt; margin-top: 12px;
+                border-top: 1px solid #141414; padding-top: 4px; }
 """
 
 # Variante e-ink : noir/blanc pur, fort contraste, aucune couleur ni gris
-CSS_EINK = """
-@page { size: 6in 9in; margin: 0.6in; }
-body { font-family: Georgia, 'Times New Roman', serif; color: #000;
-       background: #fff; line-height: 1.5; font-size: 11pt; }
-header { text-align: center; border-bottom: 3px double #000; padding-bottom: 8px; }
-header h1 { font-size: 26pt; margin: 0; letter-spacing: 2px; }
-header .sous-titre { font-style: italic; }
-h2 { font-variant: small-caps; letter-spacing: 2px; border-bottom: 2px solid #000;
-     font-size: 13pt; }
-article h3 { font-size: 11.5pt; }
-a { color: #000; text-decoration: none; }
+CSS_EINK = CSS + """
+body { color: #000; background: #fff; }
+.carte .source, article.journal .meta { color: #000; }
+.encart-gris { background: #fff; border: 1.5px solid #000; }
 """
 
-def page_html(journal: dict, css: str = CSS) -> str:
+
+def _cartes_une(sections: dict) -> str:
+    """Sélectionne l'article de une et les cartes secondaires."""
+    toutes = [(s, a) for s, arts in sections.items() for a in arts]
+    if not toutes:
+        return "<div class='une'><p>Aucun article aujourd'hui.</p></div>"
     e = html.escape
-    parties = [f"<header><div class='colophon'>{e(CONFIG['ville'])}</div>"
-               f"<h1>{e(CONFIG['titre'])}</h1>"
-               f"<div class='sous-titre'>{e(CONFIG['sous_titre'])}</div></header>"]
+    une = toutes[0][1]
+    html_une = (
+        f"<div class='rang'><div class='carte-une'>"
+        f"<div class='source'>{e(une['source'])} · À la une</div>"
+        f"<h2>{e(une['titre'])}</h2>"
+        f"<p>{e(une['resume'][:400])}…</p></div>")
+    secondaires = toutes[1:5]
+    if secondaires:
+        html_une += "<div class='colonne-une'>"
+        for _, a in secondaires:
+            html_une += (f"<div class='encart'><h3>{e(a['source'])}</h3>"
+                         f"<p><b>{e(a['titre'])}</b></p></div>")
+        html_une += "</div>"
+    html_une += "</div>"
+    # rangée de cartes résumés
+    if toutes[5:8]:
+        html_une += "<div class='rang'>"
+        for _, a in toutes[5:8]:
+            html_une += (f"<div class='carte'><div class='source'>{e(a['source'])}</div>"
+                         f"<h4>{e(a['titre'])}</h4>"
+                         f"<p>{e(a['resume'][:150])}…</p></div>")
+        html_une += "</div>"
+    return f"<div class='une'>{html_une}</div>"
+
+
+def _encarts(journal: dict) -> str:
+    """Encarts agenda / météo / mot du jour / quiz pour la une."""
+    e = html.escape
     m = journal["meteo"]
-    parties.append(f"<section><h2>Météo à {e(CONFIG['ville'])}</h2>"
-                   f"<div class='meteo'><span>🌡 {m['tmin']}–{m['tmax']} °C</span>"
-                   f"<span>🌧 {m['pluie']} mm</span></div></section>")
+    blocs = [f"<div class='encart encart-gris'><h3>Météo</h3>"
+              f"<div class='meteo-ligne'>{e(CONFIG['ville'])}<br>"
+              f"{m['tmin']}–{m['tmax']} °C · {m['pluie']} mm</div></div>"]
     if journal["agenda"]:
         evts = "".join(f"<div class='evt'><span class='h'>{e(x['heure'])}</span> "
-                       f"{e(x['titre'])}</div>" for x in journal["agenda"])
-        parties.append(f"<section><h2>Agenda du jour</h2>{evts}</section>")
+                       f"{e(x['titre'])}</div>" for x in journal["agenda"][:6])
+        blocs.append(f"<div class='encart'><h3>Agenda du jour</h3>{evts}</div>")
     if journal.get("mot"):
-        parties.append(f"<section><h2>Le mot du jour</h2>"
-                       f"<div class='mot'><span class='terme'>{e(journal['mot']['mot'])}</span> "
-                       f"— {e(journal['mot']['definition'])}</div></section>")
+        blocs.append(f"<div class='encart'><h3>Le mot du jour</h3>"
+                     f"<p><b>{e(journal['mot']['mot'])}</b> — "
+                     f"{e(journal['mot']['definition'])}</p></div>")
     if journal.get("quiz"):
-        parties.append(f"<section class='quiz'><h2>Quiz du matin</h2>"
-                       f"<div class='question'>{e(journal['quiz']['question'])}</div>"
-                       f"<div class='reponse'>{e(journal['quiz']['reponse'])}</div></section>")
+        blocs.append(f"<div class='encart quiz'><h3>Quiz du matin</h3>"
+                     f"<p>{e(journal['quiz']['question'])}</p>"
+                     f"<p class='reponse'>{e(journal['quiz']['reponse'])}</p></div>")
+    return f"<div class='rang'>{''.join(blocs)}</div>"
+
+
+def page_html(journal: dict, css: str = CSS) -> str:
+    """Une en cartes/encarts + une page par thématique avec articles complets."""
+    e = html.escape
+    parties = [
+        f"<div class='manchette'><h1>{e(CONFIG['titre'])}</h1>"
+        f"<div class='ligne-edition'><span>{e(CONFIG['ville'])}</span>"
+        f"<span>{e(CONFIG['sous_titre'])}</span><span>Édition du lecteur</span></div></div>",
+        _cartes_une(journal["flux"]),
+        _encarts(journal),
+    ]
     for section, arts in journal["flux"].items():
         if not arts:
             continue
         corps = "".join(
-            f"<article><h3><a href='{e(a['lien'])}'>{e(a['titre'])}</a></h3>"
-            f"<div class='source'>{e(a['source'])}</div>"
-            f"<p>{e(a['resume'])}…</p></article>" for a in arts)
-        parties.append(f"<section><h2>{e(section)}</h2>{corps}</section>")
-    parties.append("<footer style='text-align:center;font-size:8pt'>"
-                   "Généré automatiquement · Bonne journée !</footer>")
+            f"<article class='journal'><h2>{e(a['titre'])}</h2>"
+            f"<div class='meta'>{e(a['source'])} · {e(section)}</div>"
+            f"<p>{e(a['texte'])}</p>"
+            f"<p class='suite'>Source : {e(a['lien'])}</p></article>"
+            for a in arts)
+        parties.append(f"<div class='page'><h1 class='section'>{e(section)}</h1>{corps}</div>")
+    parties.append("<footer class='journal'>Généré automatiquement · Bonne journée !</footer>")
     return ("<!doctype html><html lang='fr'><meta charset='utf-8'>"
             f"<title>{e(CONFIG['titre'])}</title><style>{css}</style>"
             f"<body>{''.join(parties)}</body></html>")
@@ -298,24 +385,24 @@ def epub(journal: dict, chemin: str):
     livre.set_identifier(f"journal-{TODAY.isoformat()}")
     livre.set_title(f"{CONFIG['titre']} - {TODAY.isoformat()}")
     livre.set_language("fr")
-    style = epub.EpubItem(uid="style", file_name="style.css",
-                           media_type="text/css", content=CSS.encode())
-    livre.add_item(style)
-    corps = ""
-    if journal.get("mot"):
-        corps += f"<h2>Le mot du jour</h2><p><b>{html.escape(journal['mot']['mot'])}</b> — {html.escape(journal['mot']['definition'])}</p>"
-    if journal.get("quiz"):
-        corps += f"<h2>Quiz du matin</h2><p><i>{html.escape(journal['quiz']['question'])}</i></p>"
-    for section, arts in journal["flux"].items():
-        corps += f"<h2>{html.escape(section)}</h2>"
-        for a in arts:
-            corps += f"<h3>{html.escape(a['titre'])}</h3>"
-            corps += f"<p><i>{html.escape(a['source'])}</i></p>"
-            corps += f"<p>{html.escape(a['resume'])}…</p>"
-            corps += f"<p><a href='{html.escape(a['lien'])}'>Lire l'article</a></p>"
-    livre.add_item(epub.EpubHtml(title="Journal", file_name="journal.xhtml",
-                                 lang="fr", content=corps.encode()))
     livre.add_item(epub.EpubNcx()); livre.add_item(epub.EpubNav())
+    chapitres = []
+    for section, arts in journal["flux"].items():
+        if not arts:
+            continue
+        corps = f"<h1>{html.escape(section)}</h1>"
+        for a in arts:
+            corps += f"<h2>{html.escape(a['titre'])}</h2>"
+            corps += f"<p><i>{html.escape(a['source'])}</i></p>"
+            corps += f"<p>{html.escape(a['texte'])}</p>"
+            corps += f"<p><a href='{html.escape(a['lien'])}'>Source</a></p>"
+        chap = epub.EpubHtml(title=section, file_name=f"{section.replace(' ', '_')}.xhtml",
+                             lang="fr", content=corps.encode())
+        livre.add_item(chap); chapitres.append(chap)
+    livre.toc = chapitres
+    livre.add_item(epub.EpubItem(uid="style", file_name="style.css",
+                                 media_type="text/css", content=CSS.encode()))
+    livre.spine = ["nav"] + chapitres
     epub.write_epub(chemin, livre)
 
 # ------------------------------------------------------------------ main ----

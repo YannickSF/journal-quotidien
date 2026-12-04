@@ -330,59 +330,61 @@ def flux_rss() -> dict[str, list[dict]]:
 # ----------------------------------------------------------------- rendu ----
 
 CSS = """
-@page { size: 6in 9in; margin: 0.5in 0.55in; }
+@page { size: A4; margin: 16mm 15mm; }
 body { font-family: Georgia, 'Times New Roman', serif; color: #141414;
-       line-height: 1.45; font-size: 9.5pt; margin: 0; }
+       line-height: 1.5; font-size: 10.5pt; margin: 0; }
 
 /* --- manchette --- */
 .manchette { text-align: center; border-bottom: 4px double #141414;
-             padding-bottom: 6px; margin-bottom: 8px; }
-.manchette h1 { font-size: 24pt; margin: 0; letter-spacing: 3px;
+             padding-bottom: 8px; margin-bottom: 12px; }
+.manchette h1 { font-size: 34pt; margin: 0; letter-spacing: 4px;
                 font-variant: small-caps; }
-.manchette .ligne-edition { font-size: 7.5pt; text-transform: uppercase;
-                           letter-spacing: 2px; border-top: 1px solid #141414;
-                           margin-top: 5px; padding-top: 4px;
+.manchette .ligne-edition { font-size: 8.5pt; text-transform: uppercase;
+                           letter-spacing: 2.5px; border-top: 1px solid #141414;
+                           margin-top: 6px; padding-top: 5px;
                            display: flex; justify-content: space-between; }
 
 /* --- une : cartes et encarts --- */
-.une { margin-bottom: 10px; }
-.rang { display: flex; gap: 8px; margin-bottom: 8px; }
-.carte-une { flex: 2.2; border-top: 3px solid #141414; padding-top: 4px; }
-.carte-une h2 { font-size: 15pt; line-height: 1.2; margin: 4px 0; font-weight: bold; }
-.colonne-une { flex: 1; display: flex; flex-direction: column; gap: 8px; }
-.encart { border: 1.5px solid #141414; padding: 6px 8px; }
-.encart h3 { font-size: 8pt; text-transform: uppercase; letter-spacing: 1.5px;
-             margin: 0 0 4px; border-bottom: 1px solid #141414; }
-.encart p, .encart div { font-size: 8.5pt; margin: 2px 0; }
+.une { margin-bottom: 12px; }
+.rang { display: flex; gap: 12px; margin-bottom: 12px; }
+.carte-une { flex: 2.2; border-top: 3px solid #141414; padding-top: 6px; }
+.carte-une h2 { font-size: 21pt; line-height: 1.15; margin: 5px 0; font-weight: bold; }
+.colonne-une { flex: 1; display: flex; flex-direction: column; gap: 10px; }
+.encart { border: 1.5px solid #141414; padding: 8px 10px; }
+.encart h3 { font-size: 9pt; text-transform: uppercase; letter-spacing: 1.5px;
+             margin: 0 0 5px; border-bottom: 1px solid #141414; }
+.encart p, .encart div { font-size: 10pt; margin: 3px 0; }
 .encart-gris { border: none; background: #ececec; }
 
-.carte { flex: 1; border-top: 1px solid #141414; padding-top: 4px; }
-.carte h4 { font-size: 10.5pt; margin: 2px 0; line-height: 1.25; }
-.carte .source { font-size: 7pt; color: #555; font-style: italic; }
-.carte p { font-size: 8.5pt; margin: 3px 0; }
+.carte { flex: 1; border-top: 1px solid #141414; padding-top: 6px; }
+.carte h4 { font-size: 12.5pt; margin: 3px 0; line-height: 1.25; }
+.carte .source { font-size: 8pt; color: #555; font-style: italic; }
+.carte p { font-size: 10pt; margin: 4px 0; }
 
 /* --- pages thématiques --- */
 .page { page-break-before: always; }
-.page h1.section { text-align: center; font-variant: small-caps; font-size: 16pt;
-                  border-bottom: 3px double #141414; padding-bottom: 4px;
-                  margin: 0 0 8px; letter-spacing: 2px; }
-article.journal { margin: 10px 0; border-top: 1px solid #999; padding-top: 6px; }
+.page h1.section { text-align: center; font-variant: small-caps; font-size: 20pt;
+                  border-bottom: 3px double #141414; padding-bottom: 5px;
+                  margin: 0 0 12px; letter-spacing: 3px; }
+article.journal { margin: 14px 0; border-top: 1px solid #999; padding-top: 8px; }
 article.journal:first-of-type { border-top: none; }
-article.journal h2 { font-size: 12.5pt; margin: 0 0 2px; line-height: 1.2; }
-article.journal .meta { font-size: 7.5pt; color: #555; font-style: italic;
-                       border-bottom: 1px dotted #999; padding-bottom: 3px;
-                       margin-bottom: 4px; }
-article.journal p { margin: 4px 0; text-align: justify; }
+article.journal h2 { font-size: 15.5pt; margin: 0 0 3px; line-height: 1.2; }
+article.journal .meta { font-size: 9pt; color: #555; font-style: italic;
+                       border-bottom: 1px dotted #999; padding-bottom: 4px;
+                       margin-bottom: 6px; }
+article.journal p { margin: 5px 0; text-align: justify; }
 /* texte des articles sur deux colonnes : plus de fond par page */
-article.journal .colonnes { column-count: 2; column-gap: 14px;
+article.journal .colonnes { column-count: 2; column-gap: 18px;
                             column-rule: 1px solid #ccc; }
-.suite { font-size: 8pt; font-style: italic; }
+.suite { font-size: 9.5pt; font-style: italic; }
 a { color: inherit; text-decoration: none; }
 
-/* --- images --- */
-.carte-une img, article.journal img { width: 100%; height: auto;
-        border: 1px solid #141414; padding: 2px; margin: 4px 0; }
-.carte img { width: 100%; height: auto; margin: 2px 0 3px; }
+/* --- images : compactes, habillées par le texte --- */
+.carte-une img { display: block; max-width: 70%; max-height: 55mm; width: auto;
+                 height: auto; margin: 5px 0; border: 1px solid #141414; padding: 2px; }
+article.journal img { float: right; width: 52mm; height: auto; margin: 0 0 5px 8px;
+                      border: 1px solid #141414; padding: 2px; }
+.carte img { width: 100%; max-height: 28mm; height: auto; margin: 3px 0 4px; }
 img { filter: grayscale(100%) contrast(1.05); }
 
 .evt { border-left: 3px solid #141414; padding-left: 6px; margin: 4px 0;
@@ -473,8 +475,9 @@ def page_html(journal: dict, css: str = CSS) -> str:
         corps = "".join(
             f"<article class='journal'><h2>{e(a['titre'])}</h2>"
             f"<div class='meta'>{e(a['source'])} · {e(section)}</div>"
+            + f"<div class='colonnes'>"
             + (f"<img src='{e(a['image'])}' alt=''>" if a.get("image") else "")
-            + f"<div class='colonnes'><p>{e(a['texte'])}</p></div>"
+            + f"<p>{e(a['texte'])}</p></div>"
             f"<p class='suite'>Source : {e(a['lien'])}</p></article>"
             for a in arts)
         parties.append(f"<div class='page'><h1 class='section'>{e(section)}</h1>{corps}</div>")

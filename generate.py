@@ -49,6 +49,10 @@ CONFIG = {
     "calendrier_id": "primary",
     # Densité : "compact" (~10 min), "standard" (~20 min), "extended" (~30 min)
     "densite": "standard",
+    # Sections où le filtre « article en français » ne s'applique pas
+    "sections_sans_filtre_langue": ["Hacker News (sélection)"],
+    # Inclure les images des articles (photo RSS ou og:image du site)
+    "images": True,
     # Récupérer le texte complet des articles depuis le site source
     "recuperer_texte": True,
     "longueur_article": 3500,   # caractères max par article dans les pages
@@ -74,9 +78,9 @@ CONFIG = {
 
 # Densité : nombre d'articles par page thématique et longueur des résumés
 DENSITES = {
-    "compact":   {"articles": 1, "resume": 150},
-    "standard":  {"articles": 2, "resume": 300},
-    "extended":  {"articles": 4, "resume": 450},
+    "compact":   {"articles": 4, "resume": 150},
+    "standard":  {"articles": 4, "resume": 300},
+    "extended":  {"articles": 6, "resume": 450},
 }
 
 # Banque de mots du jour : un mot différent chaque jour, en cyclant sur la liste
@@ -224,22 +228,45 @@ def _nettoie(texte: str) -> str:
     return texte.strip()
 
 
-def _texte_complet(url: str, secours: str) -> str:
-    """Récupère le texte de l'article : priorité au contenu RSS enrichi,
-    sinon télécharge la page et en extrait les paragraphes."""
+def _image_rss(e) -> str | None:
+    """Image de l'article depuis les métadonnées RSS (media, enclosures)."""
+    for source in (getattr(e, "media_thumbnail", None) or [],
+                   getattr(e, "media_content", None) or []):
+        for m in source:
+            url = m.get("url") if isinstance(m, dict) else None
+            if url and (".jpg" in url or ".jpeg" in url or ".png" in url or ".webp" in url):
+                return url
+    for piece in getattr(e, "enclosures", None) or []:
+        if str(piece.get("type", "")).startswith("image"):
+            return piece.get("href")
+    return None
+
+
+def _texte_complet(url: str, secours: str) -> tuple[str, str | None]:
+    """Récupère le texte de l'article (priorité au contenu RSS enrichi, sinon
+    télécharge la page) et son image og:image si disponible."""
     if not CONFIG["recuperer_texte"]:
-        return secours
+        return secours, None
     try:
         page = requests.get(url, timeout=20,
                             headers={"User-Agent": "Mozilla/5.0 (journal perso)"}).text
+        image = None
+        m = re.search(r'<meta[^>]+property=["\']og:image["\'][^>]+content=["\']([^"\']+)',
+                      page, re.I)
+        if not m:
+            m = re.search(r'<meta[^>]+content=["\']([^"\']+)["\'][^>]+property=["\']og:image',
+                          page, re.I)
+        if m and m.group(1).startswith("http"):
+            image = m.group(1)
         page = re.sub(r"<(script|style|nav|header|footer|aside)[^>]*>.*?</\1>",
                       "", page, flags=re.S | re.I)
         paragraphes = re.findall(r"<p[^>]*>(.*?)</p>", page, flags=re.S | re.I)
         texte = " ".join(_nettoie(p) for p in paragraphes if len(p) > 60)
         texte = re.sub(r"\s+", " ", texte).strip()
-        return texte[:CONFIG["longueur_article"]] if len(texte) > 200 else secours
+        texte = texte[:CONFIG["longueur_article"]] if len(texte) > 200 else secours
+        return texte, image
     except Exception:
-        return secours
+        return secours, None
 
 
 def flux_rss() -> dict[str, list[dict]]:
@@ -269,8 +296,12 @@ def flux_rss() -> dict[str, list[dict]]:
                 if getattr(e, "content", None):
                     contenu = re.sub(r"\s+", " ", _nettoie(e.content[0].value)).strip()
                 texte = contenu or resume
-                # filtre : français uniquement, texte exploitable, propre
-                if not titre or not _est_francais(titre + " " + texte):
+                # filtre : français uniquement (sauf sections exemptées),
+                # texte exploitable, propre
+                filtre_langue = section not in CONFIG["sections_sans_filtre_langue"]
+                if not titre:
+                    continue
+                if filtre_langue and not _est_francais(titre + " " + texte):
                     continue
                 if len(_nettoie(texte)) < 120:
                     continue
@@ -281,13 +312,17 @@ def flux_rss() -> dict[str, list[dict]]:
                     "lien": e.get("link", ""),
                     "source": titre_flux,
                     "date": date_pub,
+                    "image": _image_rss(e) if CONFIG["images"] else None,
                 })
         articles.sort(key=lambda a: a["date"] or datetime.min.replace(tzinfo=timezone.utc),
                       reverse=True)
-        # enrichit les articles retenus avec le texte complet
+        # enrichit les articles retenus avec le texte complet et l'image
         for a in articles:
             if a["resume"] and len(a["texte"]) < len(a["resume"]) * 2:
-                a["texte"] = _texte_complet(a["lien"], a["resume"])
+                texte, image = _texte_complet(a["lien"], a["resume"])
+                a["texte"] = texte
+                if CONFIG["images"] and image:
+                    a["image"] = a["image"] or image
             a["texte"] = _nettoie(a["texte"])[:CONFIG["longueur_article"]]
         sections[section] = articles
     return sections
@@ -344,6 +379,12 @@ article.journal .colonnes { column-count: 2; column-gap: 14px;
 .suite { font-size: 8pt; font-style: italic; }
 a { color: inherit; text-decoration: none; }
 
+/* --- images --- */
+.carte-une img, article.journal img { width: 100%; height: auto;
+        border: 1px solid #141414; padding: 2px; margin: 4px 0; }
+.carte img { width: 100%; height: auto; margin: 2px 0 3px; }
+img { filter: grayscale(100%) contrast(1.05); }
+
 .evt { border-left: 3px solid #141414; padding-left: 6px; margin: 4px 0;
        font-size: 8.5pt; }
 .evt .h { font-weight: bold; }
@@ -377,7 +418,8 @@ def _une(journal: dict) -> str:
         f"<div class='rang'><div class='carte-une'>"
         f"<div class='source'>{e(une['source'])} · À la une</div>"
         f"<h2>{e(une['titre'])}</h2>"
-        f"<p>{e(une['resume'][:350])}…</p></div>")
+        + (f"<img src='{e(une['image'])}' alt=''>" if une.get("image") else "")
+        + f"<p>{e(une['resume'][:350])}…</p></div>")
     m = journal["meteo"]
     html_une += ("<div class='colonne-une'>"
                  f"<div class='encart encart-gris'><h3>Météo</h3>"
@@ -431,7 +473,8 @@ def page_html(journal: dict, css: str = CSS) -> str:
         corps = "".join(
             f"<article class='journal'><h2>{e(a['titre'])}</h2>"
             f"<div class='meta'>{e(a['source'])} · {e(section)}</div>"
-            f"<div class='colonnes'><p>{e(a['texte'])}</p></div>"
+            + (f"<img src='{e(a['image'])}' alt=''>" if a.get("image") else "")
+            + f"<div class='colonnes'><p>{e(a['texte'])}</p></div>"
             f"<p class='suite'>Source : {e(a['lien'])}</p></article>"
             for a in arts)
         parties.append(f"<div class='page'><h1 class='section'>{e(section)}</h1>{corps}</div>")

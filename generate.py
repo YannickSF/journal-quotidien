@@ -414,7 +414,8 @@ body { font-family: Georgia, 'Times New Roman', serif; color: #141414;
 
 .titre-vedette { font-size: 22pt; line-height: 1.12; margin: 4px 0; font-weight: bold; }
 .photo-vedette { margin: 6px 0; }
-.photo-vedette img { display: block; width: 100%; max-height: 62mm; height: auto;
+.photo-vedette img { display: block; width: auto; max-width: 100%;
+                     max-height: 62mm; height: auto; margin: 0 auto;
                      border: 1px solid #141414; padding: 2px; }
 .article-meta { font-size: 7.5pt; color: #555; font-style: italic; letter-spacing: 1px; }
 .standfirst { font-size: 11pt; margin: 5px 0; }
@@ -635,14 +636,15 @@ def _une(journal: dict) -> str:
                    f"{_ligne_source(a, sec)}</p><h3>{e(a['titre'])}</h3>"
                    f"<p>{e(_truncate(a['resume'], 180))}</p></article>")
 
-    # --- un article de chaque section, en cartes deux par deux ---
+    # --- 4 cartes rubriques : une par section, hors celle de la vedette ---
     rubriques = ""
+    prises = 0
     for sec, arts in journal["flux"].items():
-        choix = next((a for a in arts if id(a) not in deja_vus),
-                     arts[0] if arts else None)
-        if choix is None:
+        if prises >= 4 or sec == vedette[0] or not arts:
             continue
+        choix = next((a for a in arts if id(a) not in deja_vus), arts[0])
         deja_vus.add(id(choix))
+        prises += 1
         rubriques += (f"<article class='rubrique'>"
                       f"<h3 class='titre-section'>{e(sec)}</h3>"
                       f"<h4>{e(choix['titre'])}</h4>"
@@ -673,9 +675,12 @@ def page_html(journal: dict, css: str = CSS) -> str:
              f"<p class='suite'>Source : {e(a['lien'])}</p></article>")
             for a in arts]
         # disposition alternée : 1 article pleine largeur, puis 2 côte à
-        # côte, puis 1 pleine largeur, etc. — jamais tout à plat
+        # côte, puis 1 pleine largeur, etc. — jamais tout à plat.
+        # Exception : la section Guadeloupe reste entièrement horizontale.
         n = len(blocs)
-        if n == 2:
+        if section == "Guadeloupe / Antilles":
+            groupes = [[b] for b in blocs]
+        elif n == 2:
             groupes = [blocs]
         elif n >= 3:
             groupes = [blocs[:1]]

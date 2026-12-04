@@ -49,8 +49,8 @@ CONFIG = {
     "calendrier_id": "primary",
     # Densité : "compact" (~10 min), "standard" (~20 min), "extended" (~30 min)
     "densite": "standard",
-    # Sections où le filtre « article en français » ne s'applique pas
-    "sections_sans_filtre_langue": ["Hacker News (sélection)"],
+    # Flux (URL) où le filtre « article en français » ne s'applique pas
+    "flux_sans_filtre_langue": ["hnrss.org", "esa.int"],
     # Inclure les images des articles (photo RSS ou og:image du site)
     "images": True,
     # Devise affichée sous le titre du journal
@@ -61,19 +61,30 @@ CONFIG = {
     "flux_rss": {
         "Guadeloupe / Antilles": [
             "https://la1ere.francetvinfo.fr/guadeloupe/rss",
+            "https://la1ere.francetvinfo.fr/martinique/rss",
             "https://www.rciguadeloupe.fr/rss.xml",
+            "https://www.guadeloupe.gouv.fr/syndication/flux/rss_feed_72",
         ],
         "Tech & IA": [
             "https://www.lemondeinformatique.fr/rss/rss.xml",
-            "https://feeds.arstechnica.com/arstechnica/index",
-        ],
-        "Hacker News (sélection)": [
-            # Flux communautaire de news.ycombinator.com : articles avec 100+ points
+            "https://www.numerama.com/feed/",
+            "https://nextinpact.com/rss",
+            # Hacker News : les articles à 100+ points, anglophones
             "https://hnrss.org/frontpage?points=100",
         ],
         "Sciences": [
             "https://www.science-et-vie.com/feed",
-            "https://phys.org/rss-feed/",
+            "https://www.futura-sciences.com/rss/actualites.xml",
+            "https://lejournal.cnrs.fr/rss",
+        ],
+        "Biologie & santé": [
+            "https://www.inserm.fr/actualite/feed/",
+            "https://presse.inserm.fr/feed/",
+        ],
+        "Espace": [
+            "https://www.air-cosmos.com/rss",
+            # ESA : actualités spatiales, en anglais (filtre désactivé)
+            "https://www.esa.int/rssfeed/Our_Activities/Space_News",
         ],
     },
 }
@@ -272,19 +283,20 @@ def _texte_complet(url: str, secours: str) -> tuple[str, str | None]:
 
 
 def flux_rss() -> dict[str, list[dict]]:
-    """Récupère et trie les derniers articles de chaque flux, selon la densité."""
+    """Récupère les articles de chaque flux, selon la densité. La sélection
+    alterne entre les flux d'une même section (round-robin) pour garantir
+    la diversité des sources, puis trie par date."""
     dens = DENSITES.get(CONFIG["densite"], DENSITES["standard"])
     sections = {}
     for section, urls in CONFIG["flux_rss"].items():
-        articles = []
+        # 1. candidats filtrés, par flux
+        par_flux = []
         for url in urls:
             flux = feedparser.parse(url)
             titre_flux = flux.feed.get("title", url)
-            # 3x plus de candidats que nécessaire : on saute les articles
-            # non français ou trop courts, et on prend les suivants
+            exempt = any(m in url for m in CONFIG["flux_sans_filtre_langue"])
+            cands = []
             for e in flux.entries[:dens["articles"] * 3]:
-                if len(articles) >= dens["articles"]:
-                    break
                 date_pub = None
                 if getattr(e, "published", None):
                     try:
@@ -298,16 +310,15 @@ def flux_rss() -> dict[str, list[dict]]:
                 if getattr(e, "content", None):
                     contenu = re.sub(r"\s+", " ", _nettoie(e.content[0].value)).strip()
                 texte = contenu or resume
-                # filtre : français uniquement (sauf sections exemptées),
-                # texte exploitable, propre
-                filtre_langue = section not in CONFIG["sections_sans_filtre_langue"]
+                # filtre : français uniquement (sauf flux exemptés,
+                # ex. Hacker News ou ESA), texte exploitable, propre
                 if not titre:
                     continue
-                if filtre_langue and not _est_francais(titre + " " + texte):
+                if not exempt and not _est_francais(titre + " " + texte):
                     continue
                 if len(_nettoie(texte)) < 120:
                     continue
-                articles.append({
+                cands.append({
                     "titre": titre,
                     "resume": resume,
                     "texte": re.sub(r"\s+", " ", texte).strip(),
@@ -316,9 +327,22 @@ def flux_rss() -> dict[str, list[dict]]:
                     "date": date_pub,
                     "image": _image_rss(e) if CONFIG["images"] else None,
                 })
+            if cands:
+                par_flux.append(cands)
+        # 2. sélection en alternance : 1 article par flux, tour à tour
+        articles = []
+        profondeur = max((len(c) for c in par_flux), default=0)
+        for i in range(profondeur):
+            for cands in par_flux:
+                if len(articles) >= dens["articles"]:
+                    break
+                if i < len(cands):
+                    articles.append(cands[i])
+            if len(articles) >= dens["articles"]:
+                break
         articles.sort(key=lambda a: a["date"] or datetime.min.replace(tzinfo=timezone.utc),
                       reverse=True)
-        # enrichit les articles retenus avec le texte complet et l'image
+        # 3. enrichit les articles retenus avec le texte complet et l'image
         for a in articles:
             if a["resume"] and len(a["texte"]) < len(a["resume"]) * 2:
                 texte, image = _texte_complet(a["lien"], a["resume"])

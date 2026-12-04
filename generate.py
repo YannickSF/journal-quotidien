@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Journal quotidien : agrège agenda, météo et flux RSS,
-puis génère un journal au style presse en HTML + PDF + EPUB.
+plus mot du jour et quiz, puis génère un journal au style presse
+en HTML + PDF + EPUB, avec une édition e-ink à fort contraste.
 
 À déposer à la racine d'un dépôt GitHub (ex. journal-quotidien) et à lancer
 chaque matin via GitHub Actions. Les fichiers sont publiés dans docs/ et servis
@@ -45,7 +46,8 @@ CONFIG = {
     "ville": "Vieux-Fort, Guadeloupe",
     "lat": 15.996, "lon": -61.72,
     "calendrier_id": "primary",
-    "nb_articles_par_flux": 4,
+    # Densité : "compact" (~10 min), "standard" (~20 min), "extended" (~30 min)
+    "densite": "standard",
     "flux_rss": {
         "Guadeloupe / Antilles": [
             "https://la1ere.francetvinfo.fr/guadeloupe/rss",
@@ -61,6 +63,29 @@ CONFIG = {
         ],
     },
 }
+
+# Densité : nombre d'articles retenus par section et longueur des résumés
+DENSITES = {
+    "compact":   {"articles": 2, "resume": 150},
+    "standard":  {"articles": 4, "resume": 300},
+    "extended":  {"articles": 6, "resume": 450},
+}
+
+# Banque de mots du jour : un mot différent chaque jour, en cyclant sur la liste
+MOTS_DU_JOUR = [
+    ("sérendipité", "Heureuse découverte faite par hasard, au détour d'une recherche."),
+    ("iatrogénie", "Effet indésirable causé par un soin ou un médicament lui-même."),
+    ("latence", "Retard entre une action et son effet visible dans un système."),
+    ("obsolescence", "État de ce qui devient périmé, dépassé ou hors d'usage."),
+    ("rhizome", "Tige souterraine qui se propage en réseau, sans centre défini."),
+    ("quintessence", "Ce qu'il y a de plus pur et de plus essentiel dans une chose."),
+    ("palimpseste", "Manuscrit dont on a effacé l'écriture pour écrire par-dessus."),
+    ("empirique", "Qui provient de l'observation et de l'expérience, non de la théorie."),
+    ("ubiquité", "Faculté d'être partout à la fois, réelle ou ressentie."),
+    ("heuristique", "Méthode pratique, approximative mais rapide, pour trouver une solution."),
+    ("vestige", "Trace, reste matériel d'un passé disparu."),
+    ("éphémère", "Qui ne dure qu'un temps très court."),
+]
 
 # ------------------------------------------------------------ services API ---
 
@@ -112,12 +137,13 @@ def agenda() -> list[dict]:
 # ---------------------------------------------------------------- rendu -----
 
 def flux_rss() -> dict[str, list[dict]]:
-    """Récupère et trie les derniers articles de chaque flux."""
+    """Récupère et trie les derniers articles de chaque flux, selon la densité."""
+    dens = DENSITES.get(CONFIG["densite"], DENSITES["standard"])
     sections = {}
     for section, urls in CONFIG["flux_rss"].items():
         articles = []
         for url in urls:
-            for e in feedparser.parse(url).entries[:CONFIG["nb_articles_par_flux"]]:
+            for e in feedparser.parse(url).entries[:dens["articles"]]:
                 date_pub = None
                 if getattr(e, "published", None):
                     try:
@@ -127,15 +153,48 @@ def flux_rss() -> dict[str, list[dict]]:
                 articles.append({
                     "titre": html.unescape(re.sub("<[^>]+>", "", e.get("title", ""))),
                     "resume": html.unescape(re.sub(
-                        "<[^>]+>", "", e.get("summary", ""))[:300]),
+                        "<[^>]+>", "", e.get("summary", ""))[:dens["resume"]]),
                     "lien": e.get("link", ""),
                     "source": feedparser.parse(url).feed.get("title", url),
                     "date": date_pub,
                 })
         articles.sort(key=lambda a: a["date"] or datetime.min.replace(tzinfo=timezone.utc),
                       reverse=True)
-        sections[section] = articles[:CONFIG["nb_articles_par_flux"] * 2]
+        sections[section] = articles[:dens["articles"] * 2]
     return sections
+
+
+def mot_du_jour() -> dict | None:
+    """Un mot et sa définition, choisis de façon déterministe selon la date."""
+    if not MOTS_DU_JOUR:
+        return None
+    mot, definition = MOTS_DU_JOUR[TODAY.timetuple().tm_yday % len(MOTS_DU_JOUR)]
+    return {"mot": mot, "definition": definition}
+
+
+def quiz_du_matin() -> dict | None:
+    """Question de quiz générée par Mistral (requiert MISTRAL_API_KEY)."""
+    if not os.environ.get("MISTRAL_API_KEY"):
+        return None
+    try:
+        from mistralai import Mistral
+        rep = Mistral(api_key=os.environ["MISTRAL_API_KEY"])
+        out = rep.chat.complete(
+            model="mistral-small-latest",
+            messages=[{"role": "user", "content":
+                       "Pose une seule question de culture générale (tech, sciences ou "
+                       "géographie des Antilles) avec 4 choix A/B/C/D, puis donne la "
+                       "bonne réponse. Format strict sur deux lignes :\n"
+                       "QUESTION ?\\nA) ... B) ... C) ... D) ...\\nREPONSE : X) ..."}])
+        txt = out.choices[0].message.content.strip()
+        question, reponse = txt, txt
+        if "REPONSE" in txt:
+            morceaux = txt.split("REPONSE")
+            question, reponse = morceaux[0].strip(), ("REPONSE" + morceaux[1]).strip()
+        return {"question": question, "reponse": reponse}
+    except Exception as exc:
+        print(f"[warn] quiz indisponible : {exc}", file=sys.stderr)
+        return None
 
 
 def resume_ia(texte: str) -> str | None:
@@ -176,9 +235,28 @@ article h3 { font-size: 11.5pt; margin: 0; }
 article .source { font-size: 8pt; color: #555; font-style: italic; }
 article p { margin: 3px 0; text-align: justify; }
 a { color: inherit; text-decoration: none; }
+.mot { font-size: 11pt; }
+.mot .terme { font-weight: bold; font-variant: small-caps; }
+.quiz .question { font-style: italic; }
+.quiz .reponse { font-size: 8pt; color: #444; transform: rotate(180deg);
+                 display: inline-block; }
 """
 
-def page_html(journal: dict) -> str:
+# Variante e-ink : noir/blanc pur, fort contraste, aucune couleur ni gris
+CSS_EINK = """
+@page { size: 6in 9in; margin: 0.6in; }
+body { font-family: Georgia, 'Times New Roman', serif; color: #000;
+       background: #fff; line-height: 1.5; font-size: 11pt; }
+header { text-align: center; border-bottom: 3px double #000; padding-bottom: 8px; }
+header h1 { font-size: 26pt; margin: 0; letter-spacing: 2px; }
+header .sous-titre { font-style: italic; }
+h2 { font-variant: small-caps; letter-spacing: 2px; border-bottom: 2px solid #000;
+     font-size: 13pt; }
+article h3 { font-size: 11.5pt; }
+a { color: #000; text-decoration: none; }
+"""
+
+def page_html(journal: dict, css: str = CSS) -> str:
     e = html.escape
     parties = [f"<header><div class='colophon'>{e(CONFIG['ville'])}</div>"
                f"<h1>{e(CONFIG['titre'])}</h1>"
@@ -191,6 +269,14 @@ def page_html(journal: dict) -> str:
         evts = "".join(f"<div class='evt'><span class='h'>{e(x['heure'])}</span> "
                        f"{e(x['titre'])}</div>" for x in journal["agenda"])
         parties.append(f"<section><h2>Agenda du jour</h2>{evts}</section>")
+    if journal.get("mot"):
+        parties.append(f"<section><h2>Le mot du jour</h2>"
+                       f"<div class='mot'><span class='terme'>{e(journal['mot']['mot'])}</span> "
+                       f"— {e(journal['mot']['definition'])}</div></section>")
+    if journal.get("quiz"):
+        parties.append(f"<section class='quiz'><h2>Quiz du matin</h2>"
+                       f"<div class='question'>{e(journal['quiz']['question'])}</div>"
+                       f"<div class='reponse'>{e(journal['quiz']['reponse'])}</div></section>")
     for section, arts in journal["flux"].items():
         if not arts:
             continue
@@ -202,7 +288,7 @@ def page_html(journal: dict) -> str:
     parties.append("<footer style='text-align:center;font-size:8pt'>"
                    "Généré automatiquement · Bonne journée !</footer>")
     return ("<!doctype html><html lang='fr'><meta charset='utf-8'>"
-            f"<title>{e(CONFIG['titre'])}</title><style>{CSS}</style>"
+            f"<title>{e(CONFIG['titre'])}</title><style>{css}</style>"
             f"<body>{''.join(parties)}</body></html>")
 
 
@@ -216,6 +302,10 @@ def epub(journal: dict, chemin: str):
                            media_type="text/css", content=CSS.encode())
     livre.add_item(style)
     corps = ""
+    if journal.get("mot"):
+        corps += f"<h2>Le mot du jour</h2><p><b>{html.escape(journal['mot']['mot'])}</b> — {html.escape(journal['mot']['definition'])}</p>"
+    if journal.get("quiz"):
+        corps += f"<h2>Quiz du matin</h2><p><i>{html.escape(journal['quiz']['question'])}</i></p>"
     for section, arts in journal["flux"].items():
         corps += f"<h2>{html.escape(section)}</h2>"
         for a in arts:
@@ -235,6 +325,8 @@ def main() -> int:
         "meteo": meteo(),
         "agenda": agenda(),
         "flux": flux_rss(),
+        "mot": mot_du_jour(),
+        "quiz": quiz_du_matin(),
     }
     os.makedirs("docs", exist_ok=True)
     base = f"docs/journal-{TODAY.isoformat()}"
@@ -245,12 +337,24 @@ def main() -> int:
     with open("docs/index.html", "w", encoding="utf-8") as f:
         f.write(htm)  # dernière édition en page d'accueil
 
+    # Édition e-ink : même contenu, noir/blanc pur pour liseuses
+    htm_eink = page_html(journal, css=CSS_EINK)
+    with open(f"{base}-eink.html", "w", encoding="utf-8") as f:
+        f.write(htm_eink)
+
     try:
         from weasyprint import HTML
         HTML(string=htm, base_url=".").write_pdf(f"{base}.pdf")
         print(f"[ok] PDF : {base}.pdf")
     except Exception as exc:
         print(f"[warn] PDF indisponible : {exc}", file=sys.stderr)
+
+    try:
+        from weasyprint import HTML
+        HTML(string=htm_eink, base_url=".").write_pdf(f"{base}-eink.pdf")
+        print(f"[ok] PDF e-ink : {base}-eink.pdf")
+    except Exception as exc:
+        print(f"[warn] PDF e-ink indisponible : {exc}", file=sys.stderr)
 
     try:
         epub(journal, f"{base}.epub")

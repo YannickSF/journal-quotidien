@@ -330,7 +330,7 @@ def flux_rss() -> dict[str, list[dict]]:
 # ----------------------------------------------------------------- rendu ----
 
 CSS = """
-@page { size: A4; margin: 16mm 15mm; }
+@page { size: A4; margin: 16mm 19mm; }
 body { font-family: Georgia, 'Times New Roman', serif; color: #141414;
        line-height: 1.5; font-size: 10.5pt; margin: 0; }
 
@@ -339,10 +339,13 @@ body { font-family: Georgia, 'Times New Roman', serif; color: #141414;
              padding-bottom: 8px; margin-bottom: 12px; }
 .manchette h1 { font-size: 34pt; margin: 0; letter-spacing: 4px;
                 font-variant: small-caps; }
+.manchette .ligne-haut { font-size: 8.5pt; text-transform: uppercase;
+                         letter-spacing: 1.5px; display: flex;
+                         justify-content: space-between; margin-bottom: 4px; }
 .manchette .ligne-edition { font-size: 8.5pt; text-transform: uppercase;
                            letter-spacing: 2.5px; border-top: 1px solid #141414;
-                           margin-top: 6px; padding-top: 5px;
-                           display: flex; justify-content: space-between; }
+                           border-bottom: 1px solid #141414;
+                           margin-top: 6px; padding: 4px 0; text-align: center; }
 
 /* --- une : colonne gauche + zone principale --- */
 .une { display: flex; gap: 12px; margin-bottom: 12px; }
@@ -381,12 +384,6 @@ body { font-family: Georgia, 'Times New Roman', serif; color: #141414;
                 border-bottom: 1px solid #141414; margin: 0 0 5px; padding-bottom: 2px; }
 .duo h4 { font-size: 11.5pt; margin: 3px 0; line-height: 1.2; }
 .duo p { font-size: 9.5pt; margin: 3px 0; text-align: justify; }
-
-.bas-une { display: flex; gap: 12px; border-top: 1px solid #141414;
-           margin-top: 10px; padding-top: 8px; align-items: stretch; }
-.bas-une .mot { flex: 1.4; }
-.bas-une .mot p { font-size: 9.5pt; margin: 3px 0; }
-.bas-une .quiz { flex: 1; margin: 0; }
 .quiz p { font-size: 9.5pt; }
 
 /* --- pages thématiques --- */
@@ -410,7 +407,7 @@ a { color: inherit; text-decoration: none; }
 /* --- images : compactes, habillées par le texte --- */
 .carte-une img { display: block; max-width: 70%; max-height: 55mm; width: auto;
                  height: auto; margin: 5px 0; border: 1px solid #141414; padding: 2px; }
-article.journal img { float: right; width: 52mm; height: auto; margin: 0 0 5px 8px;
+article.journal img { float: left; width: 52mm; height: auto; margin: 2px 8px 4px 0;
                       border: 1px solid #141414; padding: 2px; }
 .carte img { width: 100%; max-height: 28mm; height: auto; margin: 3px 0 4px; }
 img { filter: grayscale(100%) contrast(1.05); }
@@ -429,7 +426,7 @@ footer.journal { text-align: center; font-size: 7.5pt; margin-top: 12px;
 # Variante e-ink : noir/blanc pur, fort contraste, aucune couleur ni gris
 CSS_EINK = CSS + """
 body { color: #000; background: #fff; }
-.carte .source, article.journal .meta { color: #000; }
+.source, article.journal .meta { color: #000; }
 .encart-gris { background: #fff; border: 1.5px solid #000; }
 """
 
@@ -472,6 +469,14 @@ def _une(journal: dict) -> str:
     else:
         evts = "<p>Rien de prévu aujourd'hui.</p>"
     gauche += f"<div class='encart'><h3>Agenda</h3>{evts}</div>"
+    if journal.get("mot"):
+        gauche += (f"<div class='encart'><h3>Le mot du jour</h3>"
+                   f"<p><b>{e(journal['mot']['mot'])}</b> — "
+                   f"{e(journal['mot']['definition'])}</p></div>")
+    if journal.get("quiz"):
+        gauche += (f"<div class='encart quiz'><h3>Question du matin</h3>"
+                   f"<p>{e(journal['quiz']['question'])}</p>"
+                   f"<p class='reponse'>{e(journal['quiz']['reponse'])}</p></div>")
 
     # --- zone principale : article vedette ---
     une = toutes[0][1]
@@ -499,31 +504,21 @@ def _une(journal: dict) -> str:
                              f"<h4>{e(a2['titre'])}</h4>"
                              f"<p>{e(a2['resume'][:200])}…</p></div>")
 
-    # --- bas de page : mot du jour + quiz en encadré ---
-    bas = ""
-    if journal.get("mot"):
-        bas += (f"<div class='mot'><h3 class='titre-section'>Le mot du jour</h3>"
-                f"<p><b>{e(journal['mot']['mot'])}</b> — "
-                f"{e(journal['mot']['definition'])}</p></div>")
-    if journal.get("quiz"):
-        bas += (f"<div class='encart quiz'><h3>Question du matin</h3>"
-                f"<p>{e(journal['quiz']['question'])}</p>"
-                f"<p class='reponse'>{e(journal['quiz']['reponse'])}</p></div>")
-
     return (f"<div class='une'><div class='col-gauche'>{gauche}</div>"
             f"<div class='col-principale'>{principal}"
             f"<div class='breves'>{breves}</div>"
-            f"<div class='duo'>{sections_une}</div>"
-            f"<div class='bas-une'>{bas}</div></div></div>")
+            f"<div class='duo'>{sections_une}</div></div></div>")
 
 
 def page_html(journal: dict, css: str = CSS) -> str:
     """Une en cartes/encarts + une page par thématique avec articles complets."""
     e = html.escape
     parties = [
-        f"<div class='manchette'><h1>{e(CONFIG['titre'])}</h1>"
-        f"<div class='ligne-edition'><span>{e(CONFIG['ville'])}</span>"
-        f"<span>{e(CONFIG['sous_titre'])}</span><span>Édition du lecteur</span></div></div>",
+        f"<div class='manchette'>"
+        f"<div class='ligne-haut'><span>{e(CONFIG['sous_titre'])}</span>"
+        f"<span>{e(CONFIG['ville'])}</span><span>N° {TODAY.timetuple().tm_yday:04d}</span></div>"
+        f"<h1>{e(CONFIG['titre'])}</h1>"
+        f"<div class='ligne-edition'>Édition du lecteur</div></div>",
         _une(journal),
     ]
     for section, arts in journal["flux"].items():

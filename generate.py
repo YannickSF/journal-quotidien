@@ -413,10 +413,9 @@ body { font-family: Georgia, 'Times New Roman', serif; color: #141414;
            padding-top: 4px; margin-top: 4px; }
 
 .titre-vedette { font-size: 22pt; line-height: 1.12; margin: 4px 0; font-weight: bold; }
-.photo-vedette { margin: 5px 0; }
-.photo-vedette img { display: block; max-width: 85%; max-height: 60mm; width: auto;
-                     height: auto; margin: 0 auto; border: 1px solid #141414;
-                     padding: 2px; }
+.photo-vedette { margin: 6px 0; }
+.photo-vedette img { display: block; width: 100%; max-height: 62mm; height: auto;
+                     border: 1px solid #141414; padding: 2px; }
 .article-meta { font-size: 7.5pt; color: #555; font-style: italic; letter-spacing: 1px; }
 .standfirst { font-size: 11pt; margin: 5px 0; }
 
@@ -428,15 +427,27 @@ body { font-family: Georgia, 'Times New Roman', serif; color: #141414;
 .breves h3 { font-size: 11.5pt; margin: 3px 0; line-height: 1.2; }
 .breves p { font-size: 9.5pt; margin: 3px 0; text-align: justify; }
 
-.duo { display: flex; border-top: 1px solid #141414; margin-top: 10px; padding-top: 8px; }
-.duo > article { flex: 1; padding: 0 10px; }
-.duo > article:first-child { padding-left: 0; }
-.duo > article + article { border-left: 1px solid #141414; }
+/* --- cartes rubriques : un article par section, deux par rangée --- */
+.rubriques { display: flex; flex-wrap: wrap; gap: 10px;
+             border-top: 1px solid #141414; margin-top: 10px; padding-top: 8px; }
+.rubriques > article { flex: 1 1 44%; padding: 4px 10px; }
+.rubriques > article:nth-child(odd) { padding-left: 0; }
+.rubriques > article:nth-child(even) { border-left: 1px solid #141414; }
+.rubriques h4 { font-size: 11pt; margin: 3px 0; line-height: 1.2; }
+.rubriques p { font-size: 9pt; margin: 3px 0; text-align: justify; }
 .titre-section { font-size: 9pt; text-transform: uppercase; letter-spacing: 1.5px;
                 border-bottom: 1px solid #141414; margin: 0 0 5px; padding-bottom: 2px; }
-.duo h4 { font-size: 11.5pt; margin: 3px 0; line-height: 1.2; }
-.duo p { font-size: 9.5pt; margin: 3px 0; text-align: justify; }
 .quiz p { font-size: 9.5pt; }
+
+/* --- disposition alternée des pages de section --- */
+.pleine-largeur.avec-filet, .cote-a-cote.avec-filet { border-top: 1px solid #999;
+                                                     margin-top: 10px; padding-top: 8px; }
+.cote-a-cote { display: flex; gap: 14px; }
+.cote-a-cote > article { flex: 1; }
+.cote-a-cote > article + article { border-left: 1px solid #141414; padding-left: 12px; }
+.cote-a-cote .colonnes { column-count: 1; }
+.cote-a-cote img { float: none; width: 100%; max-height: 40mm; height: auto;
+                   margin: 2px 0 4px; }
 
 /* --- pages thématiques --- */
 .page { page-break-before: always; }
@@ -604,37 +615,43 @@ def _une(journal: dict) -> str:
                    f"<p class='reponse'>{e(journal['quiz']['reponse'])}</p></div>")
 
     # --- zone principale : article vedette ---
-    une = toutes[0][1]
+    # la vedette est le premier article disposant d'une image (sinon le 1er)
+    vedette = next(((s, a) for s, a in toutes if a.get("image")), toutes[0])
+    une = vedette[1]
     photo = (f"<figure class='photo-vedette'>"
              f"<img src='{e(une['image'])}' alt=''></figure>" if une.get("image") else "")
     principal = (f"<article class='news-lead'>"
-                 f"<p class='article-meta'>{_ligne_source(une, toutes[0][0])} · À la une</p>"
+                 f"<p class='article-meta'>{_ligne_source(une, vedette[0])} · À la une</p>"
                  f"<h2 class='titre-vedette'>{e(une['titre'])}</h2>{photo}"
                  f"<p class='standfirst'>{e(_truncate(une['resume'], 400))}</p></article>")
 
-    # --- trois brèves sous filets verticaux ---
+    # --- trois brèves sous filets verticaux (hors vedette) ---
+    deja_vus = {id(une)}
+    brutes = [(s, a) for s, a in toutes if id(a) not in deja_vus]
     breves = ""
-    for sec, a in toutes[1:4]:
+    for sec, a in brutes[:3]:
+        deja_vus.add(id(a))
         breves += (f"<article class='news-card'><p class='article-meta'>"
                    f"{_ligne_source(a, sec)}</p><h3>{e(a['titre'])}</h3>"
                    f"<p>{e(_truncate(a['resume'], 180))}</p></article>")
 
-    # --- deux sections côte à côte (articles suivants) ---
-    sections_une = ""
-    if len(toutes) >= 6:
-        for (s1, a1), (s2, a2) in [(toutes[4], toutes[5])]:
-            sections_une += (
-                f"<article><h3 class='titre-section'>{e(s1)}</h3>"
-                f"<h4>{e(a1['titre'])}</h4>"
-                f"<p>{e(_truncate(a1['resume'], 200))}</p></article>"
-                f"<article><h3 class='titre-section'>{e(s2)}</h3>"
-                f"<h4>{e(a2['titre'])}</h4>"
-                f"<p>{e(_truncate(a2['resume'], 200))}</p></article>")
+    # --- un article de chaque section, en cartes deux par deux ---
+    rubriques = ""
+    for sec, arts in journal["flux"].items():
+        choix = next((a for a in arts if id(a) not in deja_vus),
+                     arts[0] if arts else None)
+        if choix is None:
+            continue
+        deja_vus.add(id(choix))
+        rubriques += (f"<article class='rubrique'>"
+                      f"<h3 class='titre-section'>{e(sec)}</h3>"
+                      f"<h4>{e(choix['titre'])}</h4>"
+                      f"<p>{e(_truncate(choix['resume'], 180))}</p></article>")
 
     return (f"<div class='une'><div class='col-gauche'>{gauche}</div>"
             f"<div class='col-principale'>{principal}"
             f"<div class='breves'>{breves}</div>"
-            f"<div class='duo'>{sections_une}</div></div></div>")
+            f"<div class='rubriques'>{rubriques}</div></div></div>")
 
 
 def page_html(journal: dict, css: str = CSS) -> str:
@@ -647,14 +664,32 @@ def page_html(journal: dict, css: str = CSS) -> str:
         if not arts:
             continue
         corps = _entete_section(section, "Les articles du jour, à plat")
-        for a in arts:
-            corps += (
-                f"<article class='journal'><p class='article-meta'>"
-                f"{_ligne_source(a, section)}</p><h2>{e(a['titre'])}</h2>"
-                + f"<div class='colonnes'>"
-                + (f"<img src='{e(a['image'])}' alt=''>" if a.get("image") else "")
-                + f"<p>{e(a['texte'])}</p></div>"
-                f"<p class='suite'>Source : {e(a['lien'])}</p></article>")
+        blocs = [
+            (f"<article class='journal'><p class='article-meta'>"
+             f"{_ligne_source(a, section)}</p><h2>{e(a['titre'])}</h2>"
+             + f"<div class='colonnes'>"
+             + (f"<img src='{e(a['image'])}' alt=''>" if a.get("image") else "")
+             + f"<p>{e(a['texte'])}</p></div>"
+             f"<p class='suite'>Source : {e(a['lien'])}</p></article>")
+            for a in arts]
+        # disposition alternée : 1 article pleine largeur, puis 2 côte à
+        # côte, puis 1 pleine largeur, etc. — jamais tout à plat
+        n = len(blocs)
+        if n == 2:
+            groupes = [blocs]
+        elif n >= 3:
+            groupes = [blocs[:1]]
+            for i in range(1, n, 2):
+                if n - i >= 2:
+                    groupes.append(blocs[i:i + 2])
+                else:
+                    groupes.append(blocs[i:i + 1])
+        else:
+            groupes = [blocs]
+        for i, groupe in enumerate(groupes):
+            classe = "cote-a-cote" if len(groupe) == 2 else "pleine-largeur"
+            filet = "" if i == 0 else " avec-filet"
+            corps += (f"<div class='{classe}{filet}'>{''.join(groupe)}</div>")
         feuilles.append(_feuille(numero, section, corps))
         numero += 1
     return ("<!doctype html><html lang='fr'><meta charset='utf-8'>"

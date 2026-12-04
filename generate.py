@@ -344,22 +344,50 @@ body { font-family: Georgia, 'Times New Roman', serif; color: #141414;
                            margin-top: 6px; padding-top: 5px;
                            display: flex; justify-content: space-between; }
 
-/* --- une : cartes et encarts --- */
-.une { margin-bottom: 12px; }
-.rang { display: flex; gap: 12px; margin-bottom: 12px; }
-.carte-une { flex: 2.2; border-top: 3px solid #141414; padding-top: 6px; }
-.carte-une h2 { font-size: 21pt; line-height: 1.15; margin: 5px 0; font-weight: bold; }
-.colonne-une { flex: 1; display: flex; flex-direction: column; gap: 10px; }
+/* --- une : colonne gauche + zone principale --- */
+.une { display: flex; gap: 12px; margin-bottom: 12px; }
+.col-gauche { width: 50mm; flex: none; border-right: 1px solid #141414;
+              padding-right: 12px; }
+.col-gauche .encart { margin-bottom: 12px; }
+.col-principale { flex: 1; }
 .encart { border: 1.5px solid #141414; padding: 8px 10px; }
 .encart h3 { font-size: 9pt; text-transform: uppercase; letter-spacing: 1.5px;
              margin: 0 0 5px; border-bottom: 1px solid #141414; }
-.encart p, .encart div { font-size: 10pt; margin: 3px 0; }
+.encart p, .encart div { font-size: 9.5pt; margin: 3px 0; }
 .encart-gris { border: none; background: #ececec; }
 
-.carte { flex: 1; border-top: 1px solid #141414; padding-top: 6px; }
-.carte h4 { font-size: 12.5pt; margin: 3px 0; line-height: 1.25; }
-.carte .source { font-size: 8pt; color: #555; font-style: italic; }
-.carte p { font-size: 10pt; margin: 4px 0; }
+.meteo-gros { font-size: 15pt; font-weight: bold; margin: 2px 0; }
+.conseil { font-size: 9pt; font-weight: bold; border-top: 1px solid #141414;
+           padding-top: 4px; margin-top: 4px; }
+
+.titre-vedette { font-size: 22pt; line-height: 1.12; margin: 4px 0; font-weight: bold; }
+.photo-vedette { display: block; max-width: 85%; max-height: 60mm; width: auto;
+                 height: auto; margin: 5px auto; border: 1px solid #141414; padding: 2px; }
+.source { font-size: 8pt; color: #555; font-style: italic; }
+
+.breves { display: flex; border-top: 2px solid #141414; margin-top: 10px;
+          padding-top: 6px; }
+.breves > div { flex: 1; padding: 0 10px; }
+.breves > div:first-child { padding-left: 0; }
+.breves > div + div { border-left: 1px solid #999; }
+.breves h4 { font-size: 11.5pt; margin: 3px 0; line-height: 1.2; }
+.breves p { font-size: 9.5pt; margin: 3px 0; text-align: justify; }
+
+.duo { display: flex; border-top: 1px solid #141414; margin-top: 10px; padding-top: 8px; }
+.duo > div { flex: 1; padding: 0 10px; }
+.duo > div:first-child { padding-left: 0; }
+.duo > div + div { border-left: 1px solid #141414; }
+.titre-section { font-size: 9pt; text-transform: uppercase; letter-spacing: 1.5px;
+                border-bottom: 1px solid #141414; margin: 0 0 5px; padding-bottom: 2px; }
+.duo h4 { font-size: 11.5pt; margin: 3px 0; line-height: 1.2; }
+.duo p { font-size: 9.5pt; margin: 3px 0; text-align: justify; }
+
+.bas-une { display: flex; gap: 12px; border-top: 1px solid #141414;
+           margin-top: 10px; padding-top: 8px; align-items: stretch; }
+.bas-une .mot { flex: 1.4; }
+.bas-une .mot p { font-size: 9.5pt; margin: 3px 0; }
+.bas-une .quiz { flex: 1; margin: 0; }
+.quiz p { font-size: 9.5pt; }
 
 /* --- pages thématiques --- */
 .page { page-break-before: always; }
@@ -406,58 +434,87 @@ body { color: #000; background: #fff; }
 """
 
 
+def _libelle_meteo(code: int) -> str:
+    """Libellé court du temps selon le code WMO d'Open-Meteo."""
+    if code == 0: return "Ensoleillé"
+    if code in (1, 2): return "Éclaircies"
+    if code == 3: return "Nuageux"
+    if code in (45, 48): return "Brouillard"
+    if 51 <= code <= 67: return "Averses"
+    if 71 <= code <= 77: return "Neige"
+    if 80 <= code <= 82: return "Averses"
+    if code >= 95: return "Orages"
+    return "Variable"
+
+
 def _une(journal: dict) -> str:
-    """La une, sur une seule page : article vedette, encarts pratiques,
-    puis une rangée de cartes résumés."""
+    """La une façon grand quotidien : colonne étroite (météo, agenda),
+    article principal illustré, trois brèves, deux sections côte à côte,
+    quiz en encadré en bas."""
     e = html.escape
     toutes = [(s, a) for s, arts in journal["flux"].items() for a in arts]
     if not toutes:
         return "<div class='une'><p>Aucun article aujourd'hui.</p></div>"
 
-    # rang 1 : article vedette + colonne d'encarts (météo, mot du jour)
-    une = toutes[0][1]
-    html_une = (
-        f"<div class='rang'><div class='carte-une'>"
-        f"<div class='source'>{e(une['source'])} · À la une</div>"
-        f"<h2>{e(une['titre'])}</h2>"
-        + (f"<img src='{e(une['image'])}' alt=''>" if une.get("image") else "")
-        + f"<p>{e(une['resume'][:350])}…</p></div>")
+    # --- colonne de gauche : météo puis agenda ---
     m = journal["meteo"]
-    html_une += ("<div class='colonne-une'>"
-                 f"<div class='encart encart-gris'><h3>Météo</h3>"
-                 f"<div class='meteo-ligne'>{e(CONFIG['ville'])}<br>"
-                 f"{m['tmin']}–{m['tmax']} °C · {m['pluie']} mm</div></div>")
-    if journal.get("mot"):
-        html_une += (f"<div class='encart'><h3>Le mot du jour</h3>"
-                     f"<p><b>{e(journal['mot']['mot'])}</b> — "
-                     f"{e(journal['mot']['definition'])}</p></div>")
-    html_une += "</div></div>"
-
-    # rang 2 : agenda + quiz côte à côte
-    blocs_bas = []
+    pluie = m.get("pluie", 0)
+    conseil = ("Parapluie conseillé aujourd'hui."
+               if pluie >= 1 else "Pas de parapluie nécessaire.")
+    gauche = (f"<div class='encart encart-gris'><h3>Météo</h3>"
+              f"<div class='meteo-gros'>{e(_libelle_meteo(m['code']))}</div>"
+              f"<div class='meteo-ligne'>{e(CONFIG['ville'])}<br>"
+              f"MIN {m['tmin']} / MAX {m['tmax']} °C · {m['pluie']} mm</div>"
+              f"<div class='conseil'>{e(conseil)}</div></div>")
     if journal["agenda"]:
         evts = "".join(f"<div class='evt'><span class='h'>{e(x['heure'])}</span> "
-                       f"{e(x['titre'])}</div>" for x in journal["agenda"][:5])
-        blocs_bas.append(f"<div class='encart'><h3>Agenda du jour</h3>{evts}</div>")
+                       f"{e(x['titre'])}</div>" for x in journal["agenda"][:8])
     else:
-        blocs_bas.append("<div class='encart'><h3>Agenda du jour</h3>"
-                         "<p>Rien de prévu aujourd'hui.</p></div>")
-    if journal.get("quiz"):
-        blocs_bas.append(f"<div class='encart quiz'><h3>Quiz du matin</h3>"
-                         f"<p>{e(journal['quiz']['question'])}</p>"
-                         f"<p class='reponse'>{e(journal['quiz']['reponse'])}</p></div>")
-    if blocs_bas:
-        html_une += f"<div class='rang'>{''.join(blocs_bas)}</div>"
+        evts = "<p>Rien de prévu aujourd'hui.</p>"
+    gauche += f"<div class='encart'><h3>Agenda</h3>{evts}</div>"
 
-    # rang 3 : cartes résumés (3 articles suivants)
-    if toutes[1:4]:
-        html_une += "<div class='rang'>"
-        for _, a in toutes[1:4]:
-            html_une += (f"<div class='carte'><div class='source'>{e(a['source'])}</div>"
-                         f"<h4>{e(a['titre'])}</h4>"
-                         f"<p>{e(a['resume'][:160])}…</p></div>")
-        html_une += "</div>"
-    return f"<div class='une'>{html_une}</div>"
+    # --- zone principale : article vedette ---
+    une = toutes[0][1]
+    principal = (f"<div class='source'>{e(une['source'])} · À la une</div>"
+                 f"<h2 class='titre-vedette'>{e(une['titre'])}</h2>"
+                 + (f"<img class='photo-vedette' src='{e(une['image'])}' alt=''>"
+                    if une.get("image") else "")
+                 + f"<p>{e(une['resume'][:400])}…</p>")
+
+    # --- trois brèves sous filets verticaux ---
+    breves = ""
+    for _, a in toutes[1:4]:
+        breves += (f"<div><div class='source'>{e(a['source'])}</div>"
+                   f"<h4>{e(a['titre'])}</h4>"
+                   f"<p>{e(a['resume'][:180])}…</p></div>")
+
+    # --- deux sections côte à côte (articles suivants) ---
+    sections_une = ""
+    if len(toutes) >= 6:
+        for (s1, a1), (s2, a2) in [(toutes[4], toutes[5])]:
+            sections_une += (f"<div><h3 class='titre-section'>{e(s1)}</h3>"
+                             f"<h4>{e(a1['titre'])}</h4>"
+                             f"<p>{e(a1['resume'][:200])}…</p></div>"
+                             f"<div><h3 class='titre-section'>{e(s2)}</h3>"
+                             f"<h4>{e(a2['titre'])}</h4>"
+                             f"<p>{e(a2['resume'][:200])}…</p></div>")
+
+    # --- bas de page : mot du jour + quiz en encadré ---
+    bas = ""
+    if journal.get("mot"):
+        bas += (f"<div class='mot'><h3 class='titre-section'>Le mot du jour</h3>"
+                f"<p><b>{e(journal['mot']['mot'])}</b> — "
+                f"{e(journal['mot']['definition'])}</p></div>")
+    if journal.get("quiz"):
+        bas += (f"<div class='encart quiz'><h3>Question du matin</h3>"
+                f"<p>{e(journal['quiz']['question'])}</p>"
+                f"<p class='reponse'>{e(journal['quiz']['reponse'])}</p></div>")
+
+    return (f"<div class='une'><div class='col-gauche'>{gauche}</div>"
+            f"<div class='col-principale'>{principal}"
+            f"<div class='breves'>{breves}</div>"
+            f"<div class='duo'>{sections_une}</div>"
+            f"<div class='bas-une'>{bas}</div></div></div>")
 
 
 def page_html(journal: dict, css: str = CSS) -> str:

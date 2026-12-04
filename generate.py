@@ -42,7 +42,9 @@ TODAY = datetime.now(TZ).date()
 # ----------------------------------------------------------------- config ---
 
 CONFIG = {
-    "titre": "Le Journal de Yannick",
+    "titre": "The Daily Vision",
+    # Numéro d'édition affiché dans la manchette (fixe)
+    "numero": 111,
     "sous_titre": f"Édition du {TODAY.strftime('%A %d %B %Y')}",
     "ville": "Vieux-Fort, Guadeloupe",
     "lat": 15.996, "lon": -61.72,
@@ -541,7 +543,7 @@ def _manchette() -> str:
             f"<h1 class='wordmark'>{wordmark}</h1>"
             f"<p class='manchette-devise'>{html.escape(CONFIG['devise'])}</p>"
             f"<div class='edition-meta'>"
-            f"<span>N° {TODAY.timetuple().tm_yday:04d}</span>"
+            f"<span>N° {CONFIG['numero']:04d}</span>"
             f"<span>{html.escape(_date_fr(TODAY).upper())}</span>"
             f"<span>{html.escape(CONFIG['densite'].upper())}</span></div>"
             f"</header>")

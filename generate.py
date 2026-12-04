@@ -48,7 +48,10 @@ CONFIG = {
     "sous_titre": f"Édition du {TODAY.strftime('%A %d %B %Y')}",
     "ville": "Vieux-Fort, Guadeloupe",
     "lat": 15.996, "lon": -61.72,
-    "calendrier_id": "primary",
+    # Ton adresse Gmail : le calendrier à lire (le compte de service doit y
+    # avoir été ajouté en "Voir tous les détails"). PAS "primary", qui
+    # désignerait le calendrier (vide) du compte de service.
+    "calendrier_id": "yannick.feler@gmail.com",
     # Densité : "compact" (~10 min), "standard" (~20 min), "extended" (~30 min)
     "densite": "standard",
     # Flux (URL) où le filtre « article en français » ne s'applique pas
@@ -154,6 +157,8 @@ def agenda() -> list[dict]:
             heure = e["start"].get("dateTime", e["start"].get("date"))
             heure = heure[11:16] if "T" in heure else "journée"
             events.append({"heure": heure, "titre": e.get("summary", "(sans titre)")})
+        print(f"[info] agenda : {len(events)} événement(s) aujourd'hui "
+              f"(calendrier {CONFIG['calendrier_id']})", file=sys.stderr)
         return events
     except Exception as exc:
         print(f"[warn] agenda indisponible : {exc}", file=sys.stderr)

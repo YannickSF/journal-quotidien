@@ -53,6 +53,8 @@ CONFIG = {
     "sections_sans_filtre_langue": ["Hacker News (sélection)"],
     # Inclure les images des articles (photo RSS ou og:image du site)
     "images": True,
+    # Devise affichée sous le titre du journal
+    "devise": "Un matin informé, sans commencer par défiler.",
     # Récupérer le texte complet des articles depuis le site source
     "recuperer_texte": True,
     "longueur_article": 3500,   # caractères max par article dans les pages
@@ -334,18 +336,41 @@ CSS = """
 body { font-family: Georgia, 'Times New Roman', serif; color: #141414;
        line-height: 1.5; font-size: 10.5pt; margin: 0; }
 
+/* --- feuilles --- */
+.sheet { page-break-after: always; }
+.sheet:last-child { page-break-after: auto; }
+.page-content { }
+.running-head { display: flex; justify-content: space-between; align-items: baseline;
+                font-size: 8.5pt; text-transform: uppercase; letter-spacing: 1.5px;
+                border-bottom: 2px solid #141414; padding-bottom: 4px;
+                margin-bottom: 12px; }
+.running-head strong { font-size: 10.5pt; font-variant: small-caps; letter-spacing: 2px; }
+.sheet-footer { display: flex; justify-content: space-between; font-size: 8pt;
+               border-top: 1px solid #141414; padding-top: 4px; margin-top: 14px; }
+
+/* --- entêtes de section (surtitre + titre) --- */
+.section-header { margin: 0 0 10px; }
+.section-eyebrow { display: block; font-size: 8pt; text-transform: uppercase;
+                  letter-spacing: 2px; color: #555; font-style: italic; }
+.section-header h2 { font-size: 20pt; font-variant: small-caps; margin: 2px 0 0;
+                     letter-spacing: 3px; border-bottom: 3px double #141414;
+                     padding-bottom: 5px; }
+
 /* --- manchette --- */
 .manchette { text-align: center; border-bottom: 4px double #141414;
              padding-bottom: 8px; margin-bottom: 12px; }
-.manchette h1 { font-size: 34pt; margin: 0; letter-spacing: 4px;
-                font-variant: small-caps; }
-.manchette .ligne-haut { font-size: 8.5pt; text-transform: uppercase;
-                         letter-spacing: 1.5px; display: flex;
-                         justify-content: space-between; margin-bottom: 4px; }
-.manchette .ligne-edition { font-size: 8.5pt; text-transform: uppercase;
-                           letter-spacing: 2.5px; border-top: 1px solid #141414;
-                           border-bottom: 1px solid #141414;
-                           margin-top: 6px; padding: 4px 0; text-align: center; }
+.manchette-filet { border-top: 6px solid #141414; margin-bottom: 6px; }
+.manchette-overline { font-size: 8pt; text-transform: uppercase;
+                      letter-spacing: 2px; display: flex;
+                      justify-content: space-between; margin-bottom: 4px; }
+.wordmark { font-size: 36pt; margin: 0; letter-spacing: 4px; }
+.wordmark em { font-style: italic; font-weight: normal; }
+.manchette-devise { font-style: italic; font-size: 10.5pt; margin: 4px 0 6px; }
+.edition-meta { font-size: 8.5pt; text-transform: uppercase;
+                letter-spacing: 2.5px; border-top: 1px solid #141414;
+                border-bottom: 1px solid #141414;
+                margin-top: 6px; padding: 4px 0; display: flex;
+                justify-content: space-between; }
 
 /* --- une : colonne gauche + zone principale --- */
 .une { display: flex; gap: 12px; margin-bottom: 12px; }
@@ -364,22 +389,25 @@ body { font-family: Georgia, 'Times New Roman', serif; color: #141414;
            padding-top: 4px; margin-top: 4px; }
 
 .titre-vedette { font-size: 22pt; line-height: 1.12; margin: 4px 0; font-weight: bold; }
-.photo-vedette { display: block; max-width: 85%; max-height: 60mm; width: auto;
-                 height: auto; margin: 5px auto; border: 1px solid #141414; padding: 2px; }
-.source { font-size: 8pt; color: #555; font-style: italic; }
+.photo-vedette { margin: 5px 0; }
+.photo-vedette img { display: block; max-width: 85%; max-height: 60mm; width: auto;
+                     height: auto; margin: 0 auto; border: 1px solid #141414;
+                     padding: 2px; }
+.article-meta { font-size: 7.5pt; color: #555; font-style: italic; letter-spacing: 1px; }
+.standfirst { font-size: 11pt; margin: 5px 0; }
 
 .breves { display: flex; border-top: 2px solid #141414; margin-top: 10px;
           padding-top: 6px; }
-.breves > div { flex: 1; padding: 0 10px; }
-.breves > div:first-child { padding-left: 0; }
-.breves > div + div { border-left: 1px solid #999; }
-.breves h4 { font-size: 11.5pt; margin: 3px 0; line-height: 1.2; }
+.breves > article { flex: 1; padding: 0 10px; }
+.breves > article:first-child { padding-left: 0; }
+.breves > article + article { border-left: 1px solid #999; }
+.breves h3 { font-size: 11.5pt; margin: 3px 0; line-height: 1.2; }
 .breves p { font-size: 9.5pt; margin: 3px 0; text-align: justify; }
 
 .duo { display: flex; border-top: 1px solid #141414; margin-top: 10px; padding-top: 8px; }
-.duo > div { flex: 1; padding: 0 10px; }
-.duo > div:first-child { padding-left: 0; }
-.duo > div + div { border-left: 1px solid #141414; }
+.duo > article { flex: 1; padding: 0 10px; }
+.duo > article:first-child { padding-left: 0; }
+.duo > article + article { border-left: 1px solid #141414; }
 .titre-section { font-size: 9pt; text-transform: uppercase; letter-spacing: 1.5px;
                 border-bottom: 1px solid #141414; margin: 0 0 5px; padding-bottom: 2px; }
 .duo h4 { font-size: 11.5pt; margin: 3px 0; line-height: 1.2; }
@@ -431,6 +459,79 @@ body { color: #000; background: #fff; }
 """
 
 
+JOURS = ("Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi", "Dimanche")
+MOIS = ("janvier", "février", "mars", "avril", "mai", "juin", "juillet",
+        "août", "septembre", "octobre", "novembre", "décembre")
+
+
+def _truncate(valeur: str, limite: int) -> str:
+    """Coupe proprement sur un espace, sans mot coupé en deux."""
+    valeur = " ".join(str(valeur or "").split())
+    if len(valeur) <= limite:
+        return valeur
+    return valeur[:limite].rsplit(" ", 1)[0].rstrip(" ,;:-") + "…"
+
+
+def _date_fr(jour) -> str:
+    return f"{JOURS[jour.weekday()]} {jour.day} {MOIS[jour.month - 1]} {jour.year}"
+
+
+def _ligne_source(a: dict, section: str) -> str:
+    """Ligne de source : RUBRIQUE / source / heure de publication."""
+    bits = [section.upper(), a["source"]]
+    if a.get("date"):
+        try:
+            bits.append(a["date"].astimezone(TZ).strftime("%H:%M"))
+        except Exception:
+            pass
+    return " / ".join(html.escape(b) for b in bits if b)
+
+
+def _entete_section(titre: str, surtitre: str = "") -> str:
+    meta = (f"<span class='section-eyebrow'>{html.escape(surtitre)}</span>"
+             if surtitre else "")
+    return f"<header class='section-header'>{meta}<h2>{html.escape(titre)}</h2></header>"
+
+
+def _manchette() -> str:
+    """Manchette : filet, overline, wordmark en deux temps, devise, meta."""
+    premier, _, second = CONFIG["titre"].partition(" ")
+    wordmark = (f"<span>{html.escape(premier)}</span><em>{html.escape(second)}</em>"
+                if second else f"<span>{html.escape(premier)}</span>")
+    return (f"<header class='manchette'>"
+            f"<div class='manchette-filet'></div>"
+            f"<div class='manchette-overline'><span>LE QUOTIDIEN PERSONNEL</span>"
+            f"<span>{html.escape(CONFIG['ville'])}</span></div>"
+            f"<h1 class='wordmark'>{wordmark}</h1>"
+            f"<p class='manchette-devise'>{html.escape(CONFIG['devise'])}</p>"
+            f"<div class='edition-meta'>"
+            f"<span>N° {TODAY.timetuple().tm_yday:04d}</span>"
+            f"<span>{html.escape(_date_fr(TODAY).upper())}</span>"
+            f"<span>{html.escape(CONFIG['densite'].upper())}</span></div>"
+            f"</header>")
+
+
+def _running_head(label: str) -> str:
+    """Bandeau d'en-tête des pages intérieures."""
+    return (f"<header class='running-head'><strong>{html.escape(CONFIG['titre'])}</strong>"
+            f"<span>{html.escape(label.upper())}</span>"
+            f"<span>{html.escape(_date_fr(TODAY))}</span></header>")
+
+
+def _pied_page(numero: int) -> str:
+    return (f"<footer class='sheet-footer'>"
+            f"<span>{html.escape(CONFIG['titre'])} / {html.escape(CONFIG['ville'])}</span>"
+            f"<span>{numero}</span></footer>")
+
+
+def _feuille(numero: int, label: str, contenu: str, premiere: bool = False) -> str:
+    """Une feuille A4 : manchette (ou running head), contenu, pied de page."""
+    tete = _manchette() if premiere else _running_head(label)
+    return (f"<section class='sheet' data-page='{numero}'>{tete}"
+            f"<main class='page-content'>{contenu}</main>"
+            f"{_pied_page(numero)}</section>")
+
+
 def _libelle_meteo(code: int) -> str:
     """Libellé court du temps selon le code WMO d'Open-Meteo."""
     if code == 0: return "Ensoleillé"
@@ -480,29 +581,31 @@ def _une(journal: dict) -> str:
 
     # --- zone principale : article vedette ---
     une = toutes[0][1]
-    principal = (f"<div class='source'>{e(une['source'])} · À la une</div>"
-                 f"<h2 class='titre-vedette'>{e(une['titre'])}</h2>"
-                 + (f"<img class='photo-vedette' src='{e(une['image'])}' alt=''>"
-                    if une.get("image") else "")
-                 + f"<p>{e(une['resume'][:400])}…</p>")
+    photo = (f"<figure class='photo-vedette'>"
+             f"<img src='{e(une['image'])}' alt=''></figure>" if une.get("image") else "")
+    principal = (f"<article class='news-lead'>"
+                 f"<p class='article-meta'>{_ligne_source(une, toutes[0][0])} · À la une</p>"
+                 f"<h2 class='titre-vedette'>{e(une['titre'])}</h2>{photo}"
+                 f"<p class='standfirst'>{e(_truncate(une['resume'], 400))}</p></article>")
 
     # --- trois brèves sous filets verticaux ---
     breves = ""
-    for _, a in toutes[1:4]:
-        breves += (f"<div><div class='source'>{e(a['source'])}</div>"
-                   f"<h4>{e(a['titre'])}</h4>"
-                   f"<p>{e(a['resume'][:180])}…</p></div>")
+    for sec, a in toutes[1:4]:
+        breves += (f"<article class='news-card'><p class='article-meta'>"
+                   f"{_ligne_source(a, sec)}</p><h3>{e(a['titre'])}</h3>"
+                   f"<p>{e(_truncate(a['resume'], 180))}</p></article>")
 
     # --- deux sections côte à côte (articles suivants) ---
     sections_une = ""
     if len(toutes) >= 6:
         for (s1, a1), (s2, a2) in [(toutes[4], toutes[5])]:
-            sections_une += (f"<div><h3 class='titre-section'>{e(s1)}</h3>"
-                             f"<h4>{e(a1['titre'])}</h4>"
-                             f"<p>{e(a1['resume'][:200])}…</p></div>"
-                             f"<div><h3 class='titre-section'>{e(s2)}</h3>"
-                             f"<h4>{e(a2['titre'])}</h4>"
-                             f"<p>{e(a2['resume'][:200])}…</p></div>")
+            sections_une += (
+                f"<article><h3 class='titre-section'>{e(s1)}</h3>"
+                f"<h4>{e(a1['titre'])}</h4>"
+                f"<p>{e(_truncate(a1['resume'], 200))}</p></article>"
+                f"<article><h3 class='titre-section'>{e(s2)}</h3>"
+                f"<h4>{e(a2['titre'])}</h4>"
+                f"<p>{e(_truncate(a2['resume'], 200))}</p></article>")
 
     return (f"<div class='une'><div class='col-gauche'>{gauche}</div>"
             f"<div class='col-principale'>{principal}"
@@ -511,32 +614,29 @@ def _une(journal: dict) -> str:
 
 
 def page_html(journal: dict, css: str = CSS) -> str:
-    """Une en cartes/encarts + une page par thématique avec articles complets."""
+    """Le journal : une page 1 (manchette + briefing), puis une feuille
+    par thématique, chaque feuille avec running head et pied de page."""
     e = html.escape
-    parties = [
-        f"<div class='manchette'>"
-        f"<div class='ligne-haut'><span>{e(CONFIG['sous_titre'])}</span>"
-        f"<span>{e(CONFIG['ville'])}</span><span>N° {TODAY.timetuple().tm_yday:04d}</span></div>"
-        f"<h1>{e(CONFIG['titre'])}</h1>"
-        f"<div class='ligne-edition'>Édition du lecteur</div></div>",
-        _une(journal),
-    ]
+    feuilles = [_feuille(1, "Le briefing", _une(journal), premiere=True)]
+    numero = 2
     for section, arts in journal["flux"].items():
         if not arts:
             continue
-        corps = "".join(
-            f"<article class='journal'><h2>{e(a['titre'])}</h2>"
-            f"<div class='meta'>{e(a['source'])} · {e(section)}</div>"
-            + f"<div class='colonnes'>"
-            + (f"<img src='{e(a['image'])}' alt=''>" if a.get("image") else "")
-            + f"<p>{e(a['texte'])}</p></div>"
-            f"<p class='suite'>Source : {e(a['lien'])}</p></article>"
-            for a in arts)
-        parties.append(f"<div class='page'><h1 class='section'>{e(section)}</h1>{corps}</div>")
-    parties.append("<footer class='journal'>Généré automatiquement · Bonne journée !</footer>")
+        corps = _entete_section(section, "Les articles du jour, à plat")
+        for a in arts:
+            corps += (
+                f"<article class='journal'><p class='article-meta'>"
+                f"{_ligne_source(a, section)}</p><h2>{e(a['titre'])}</h2>"
+                + f"<div class='colonnes'>"
+                + (f"<img src='{e(a['image'])}' alt=''>" if a.get("image") else "")
+                + f"<p>{e(a['texte'])}</p></div>"
+                f"<p class='suite'>Source : {e(a['lien'])}</p></article>")
+        feuilles.append(_feuille(numero, section, corps))
+        numero += 1
     return ("<!doctype html><html lang='fr'><meta charset='utf-8'>"
-            f"<title>{e(CONFIG['titre'])}</title><style>{css}</style>"
-            f"<body>{''.join(parties)}</body></html>")
+            f"<title>{e(CONFIG['titre'])} - {e(_date_fr(TODAY))}</title>"
+            f"<style>{css}</style><body><div class='publication'>"
+            f"{''.join(feuilles)}</div></body></html>")
 
 
 def epub(journal: dict, chemin: str):

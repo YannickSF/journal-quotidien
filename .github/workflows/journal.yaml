@@ -1,7 +1,7 @@
 name: Journal du matin
 on:
   schedule:
-    - cron: "30 9 * * *"   # 05:30 Guadeloupe (UTC-4)
+    - cron: "0 1 * * *"    # 21:00 Guadeloupe (UTC-4)
   workflow_dispatch:
 permissions:
   contents: read

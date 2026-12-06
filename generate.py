@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Journal quotidien : agrège agenda, météo et flux RSS, plus mot du jour et
 quiz, puis génère un journal au style grand quotidien (une en cartes et
-encarts, une page par thématique avec articles complets) en HTML + PDF +
+encarts, chaque thématique sur sa propre page en 2 à 3 pages max) en HTML + PDF +
 EPUB, avec une édition e-ink à fort contraste.
 
 À déposer à la racine d'un dépôt GitHub (ex. journal-quotidien) et à lancer
@@ -389,12 +389,12 @@ body { font-family: Georgia, 'Times New Roman', serif; color: #141414;
 
 /* --- manchette --- */
 .manchette { text-align: center; border-bottom: 4px double #141414;
-             padding-bottom: 8px; margin-bottom: 12px; }
+             padding-bottom: 6px; margin-bottom: 8px; }
 .manchette-filet { border-top: 6px solid #141414; margin-bottom: 6px; }
 .manchette-overline { font-size: 8pt; text-transform: uppercase;
                       letter-spacing: 2px; display: flex;
                       justify-content: space-between; margin-bottom: 4px; }
-.wordmark { font-size: 36pt; margin: 0; letter-spacing: 4px; }
+.wordmark { font-size: 28pt; margin: 0; letter-spacing: 4px; }
 .wordmark em { font-style: italic; font-weight: normal; }
 .manchette-devise { font-style: italic; font-size: 10.5pt; margin: 4px 0 6px; }
 .edition-meta { font-size: 8.5pt; text-transform: uppercase;
@@ -409,7 +409,7 @@ body { font-family: Georgia, 'Times New Roman', serif; color: #141414;
               padding-right: 12px; }
 .col-gauche .encart { margin-bottom: 12px; }
 .col-principale { flex: 1; }
-.encart { border: 1.5px solid #141414; padding: 8px 10px; }
+.encart { border: 1.5px solid #141414; padding: 8px 10px; break-inside: avoid; }
 .encart h3 { font-size: 9pt; text-transform: uppercase; letter-spacing: 1.5px;
              margin: 0 0 5px; border-bottom: 1px solid #141414; }
 .encart p, .encart div { font-size: 9.5pt; margin: 3px 0; }
@@ -419,42 +419,44 @@ body { font-family: Georgia, 'Times New Roman', serif; color: #141414;
 .conseil { font-size: 9pt; font-weight: bold; border-top: 1px solid #141414;
            padding-top: 4px; margin-top: 4px; }
 
-.titre-vedette { font-size: 22pt; line-height: 1.12; margin: 4px 0; font-weight: bold; }
+.titre-vedette { font-size: 20pt; line-height: 1.12; margin: 3px 0; font-weight: bold; }
 .photo-vedette { margin: 6px 0; }
 .photo-vedette img { display: block; width: auto; max-width: 100%;
-                     max-height: 62mm; height: auto; margin: 0 auto;
+                     max-height: 14mm; height: auto; margin: 0 auto;
                      border: 1px solid #141414; padding: 2px; }
 .article-meta { font-size: 7.5pt; color: #555; font-style: italic; letter-spacing: 1px; }
 .standfirst { font-size: 11pt; margin: 5px 0; }
 
-.breves { display: flex; border-top: 2px solid #141414; margin-top: 10px;
-          padding-top: 6px; }
+.breves { display: flex; border-top: 2px solid #141414; margin-top: 6px;
+          padding-top: 4px; break-inside: avoid; }
 .breves > article { flex: 1; padding: 0 10px; }
 .breves > article:first-child { padding-left: 0; }
 .breves > article + article { border-left: 1px solid #999; }
-.breves h3 { font-size: 11.5pt; margin: 3px 0; line-height: 1.2; }
-.breves p { font-size: 9.5pt; margin: 3px 0; text-align: justify; }
+.breves h3 { font-size: 10.5pt; margin: 2px 0; line-height: 1.15; }
+.breves p { font-size: 8.5pt; margin: 2px 0; text-align: justify; }
 
 /* --- cartes rubriques : un article par section, deux par rangée --- */
-.rubriques { display: flex; flex-wrap: wrap; gap: 10px;
-             border-top: 1px solid #141414; margin-top: 10px; padding-top: 8px; }
-.rubriques > article { flex: 1 1 44%; padding: 4px 10px; }
+.rubriques { display: flex; flex-wrap: wrap; gap: 8px;
+             border-top: 1px solid #141414; margin-top: 6px; padding-top: 5px;
+             break-inside: avoid; }
+.rubriques > article { flex: 1 1 0; padding: 2px 6px; }
 .rubriques > article:nth-child(odd) { padding-left: 0; }
-.rubriques > article:nth-child(even) { border-left: 1px solid #141414; }
-.rubriques h4 { font-size: 11pt; margin: 3px 0; line-height: 1.2; }
-.rubriques p { font-size: 9pt; margin: 3px 0; text-align: justify; }
+.rubriques > article + article { border-left: 1px solid #999; }
+.rubriques h4 { font-size: 9.5pt; margin: 2px 0; line-height: 1.15; }
+.rubriques p { font-size: 8pt; margin: 2px 0; text-align: justify; }
 .titre-section { font-size: 9pt; text-transform: uppercase; letter-spacing: 1.5px;
                 border-bottom: 1px solid #141414; margin: 0 0 5px; padding-bottom: 2px; }
 .quiz p { font-size: 9.5pt; }
 
-/* --- disposition alternée des pages de section --- */
+/* --- disposition des pages de section : chaque page tient seule --- */
+.pleine-largeur, .cote-a-cote { break-inside: avoid; }
 .pleine-largeur.avec-filet, .cote-a-cote.avec-filet { border-top: 1px solid #999;
                                                      margin-top: 10px; padding-top: 8px; }
 .cote-a-cote { display: flex; gap: 14px; }
 .cote-a-cote > article { flex: 1; }
 .cote-a-cote > article + article { border-left: 1px solid #141414; padding-left: 12px; }
 .cote-a-cote .colonnes { column-count: 1; }
-.cote-a-cote img { float: none; width: 100%; max-height: 40mm; height: auto;
+.cote-a-cote img { float: none; width: 100%; max-height: 24mm; height: auto;
                    margin: 2px 0 4px; }
 
 /* --- pages thématiques --- */
@@ -462,7 +464,8 @@ body { font-family: Georgia, 'Times New Roman', serif; color: #141414;
 .page h1.section { text-align: center; font-variant: small-caps; font-size: 20pt;
                   border-bottom: 3px double #141414; padding-bottom: 5px;
                   margin: 0 0 12px; letter-spacing: 3px; }
-article.journal { margin: 14px 0; border-top: 1px solid #999; padding-top: 8px; }
+article.journal { margin: 14px 0; border-top: 1px solid #999; padding-top: 8px;
+                  break-inside: avoid; }
 article.journal:first-of-type { border-top: none; }
 article.journal h2 { font-size: 15.5pt; margin: 0 0 3px; line-height: 1.2; }
 article.journal .meta { font-size: 9pt; color: #555; font-style: italic;
@@ -609,7 +612,7 @@ def _une(journal: dict) -> str:
               f"<div class='conseil'>{e(conseil)}</div></div>")
     if journal["agenda"]:
         evts = "".join(f"<div class='evt'><span class='h'>{e(x['heure'])}</span> "
-                       f"{e(x['titre'])}</div>" for x in journal["agenda"][:8])
+                       f"{e(_truncate(x['titre'], 60))}</div>" for x in journal["agenda"][:5])
     else:
         evts = "<p>Rien de prévu aujourd'hui.</p>"
     gauche += f"<div class='encart'><h3>Agenda</h3>{evts}</div>"
@@ -619,7 +622,7 @@ def _une(journal: dict) -> str:
                    f"{e(journal['mot']['definition'])}</p></div>")
     if journal.get("quiz"):
         gauche += (f"<div class='encart quiz'><h3>Question du matin</h3>"
-                   f"<p>{e(journal['quiz']['question'])}</p>"
+                   f"<p>{e(_truncate(journal['quiz']['question'], 300))}</p>"
                    f"<p class='reponse'>{e(journal['quiz']['reponse'])}</p></div>")
 
     # --- zone principale : article vedette ---
@@ -631,7 +634,7 @@ def _une(journal: dict) -> str:
     principal = (f"<article class='news-lead'>"
                  f"<p class='article-meta'>{_ligne_source(une, vedette[0])} · À la une</p>"
                  f"<h2 class='titre-vedette'>{e(une['titre'])}</h2>{photo}"
-                 f"<p class='standfirst'>{e(_truncate(une['resume'], 400))}</p></article>")
+                 f"<p class='standfirst'>{e(_truncate(une['resume'], 120))}</p></article>")
 
     # --- trois brèves sous filets verticaux (hors vedette) ---
     deja_vus = {id(une)}
@@ -640,8 +643,8 @@ def _une(journal: dict) -> str:
     for sec, a in brutes[:3]:
         deja_vus.add(id(a))
         breves += (f"<article class='news-card'><p class='article-meta'>"
-                   f"{_ligne_source(a, sec)}</p><h3>{e(a['titre'])}</h3>"
-                   f"<p>{e(_truncate(a['resume'], 180))}</p></article>")
+                   f"{_ligne_source(a, sec)}</p><h3>{e(_truncate(a['titre'], 70))}</h3>"
+                   f"<p>{e(_truncate(a['resume'], 60))}</p></article>")
 
     # --- 4 cartes rubriques : une par section, hors celle de la vedette ---
     rubriques = ""
@@ -654,8 +657,8 @@ def _une(journal: dict) -> str:
         prises += 1
         rubriques += (f"<article class='rubrique'>"
                       f"<h3 class='titre-section'>{e(sec)}</h3>"
-                      f"<h4>{e(choix['titre'])}</h4>"
-                      f"<p>{e(_truncate(choix['resume'], 180))}</p></article>")
+                      f"<h4>{e(_truncate(choix['titre'], 70))}</h4>"
+                      f"<p>{e(_truncate(choix['resume'], 60))}</p></article>")
 
     return (f"<div class='une'><div class='col-gauche'>{gauche}</div>"
             f"<div class='col-principale'>{principal}"
@@ -663,47 +666,56 @@ def _une(journal: dict) -> str:
             f"<div class='rubriques'>{rubriques}</div></div></div>")
 
 
+def _bloc_article(a: dict, section: str, limite: int) -> str:
+    """Un article de page thématique, texte tronqué selon son emplacement
+    (pleine largeur ou côte à côte) pour tenir sur sa page."""
+    e = html.escape
+    return (f"<article class='journal'><p class='article-meta'>"
+            f"{_ligne_source(a, section)}</p><h2>{e(a['titre'])}</h2>"
+            f"<div class='colonnes'>"
+            + (f"<img src='{e(a['image'])}' alt=''>" if a.get("image") else "")
+            + f"<p>{e(_truncate(a['texte'], limite))}</p></div>"
+            f"<p class='suite'>Source : {e(a['lien'])}</p></article>")
+
+
 def page_html(journal: dict, css: str = CSS) -> str:
-    """Le journal : une page 1 (manchette + briefing), puis une feuille
-    par thématique, chaque feuille avec running head et pied de page."""
+    """Le journal : une page 1 seule (manchette + briefing), puis chaque
+    thématique sur sa propre page (running head + pied de page), en
+    2 à 3 pages maximum par section : une page de tête avec un article
+    pleine largeur, puis deux articles côte à côte par page."""
     e = html.escape
     feuilles = [_feuille(1, "Le briefing", _une(journal), premiere=True)]
     numero = 2
     for section, arts in journal["flux"].items():
         if not arts:
             continue
-        corps = _entete_section(section, "Les articles du jour, à plat")
-        blocs = [
-            (f"<article class='journal'><p class='article-meta'>"
-             f"{_ligne_source(a, section)}</p><h2>{e(a['titre'])}</h2>"
-             + f"<div class='colonnes'>"
-             + (f"<img src='{e(a['image'])}' alt=''>" if a.get("image") else "")
-             + f"<p>{e(a['texte'])}</p></div>"
-             f"<p class='suite'>Source : {e(a['lien'])}</p></article>")
-            for a in arts]
-        # disposition alternée : 1 article pleine largeur, puis 2 côte à
-        # côte, puis 1 pleine largeur, etc. — jamais tout à plat.
-        # Exception : la section Guadeloupe reste entièrement horizontale.
-        n = len(blocs)
-        if section == "Guadeloupe / Antilles":
-            groupes = [[b] for b in blocs]
-        elif n == 2:
-            groupes = [blocs]
-        elif n >= 3:
-            groupes = [blocs[:1]]
-            for i in range(1, n, 2):
-                if n - i >= 2:
-                    groupes.append(blocs[i:i + 2])
-                else:
-                    groupes.append(blocs[i:i + 1])
+        n = len(arts)
+        groupes = []
+        if 1 + n // 2 <= 3:
+            # page de tête pleine largeur + paires : 3 pages max pour n <= 5
+            groupes.append((0, 1))
+            i = 1
+            while i < n:
+                groupes.append((i, min(2, n - i)))
+                i += 2
         else:
-            groupes = [blocs]
-        for i, groupe in enumerate(groupes):
-            classe = "cote-a-cote" if len(groupe) == 2 else "pleine-largeur"
-            filet = "" if i == 0 else " avec-filet"
-            corps += (f"<div class='{classe}{filet}'>{''.join(groupe)}</div>")
-        feuilles.append(_feuille(numero, section, corps))
-        numero += 1
+            # trop d'articles : paires seules, 3 pages max pour n <= 6
+            i = 0
+            while i < n:
+                groupes.append((i, min(2, n - i)))
+                i += 2
+        for gi, (debut, taille) in enumerate(groupes):
+            limite = 2400 if taille == 1 else 900
+            blocs = [_bloc_article(arts[k], section, limite)
+                     for k in range(debut, debut + taille)]
+            classe = "cote-a-cote" if taille == 2 else "pleine-largeur"
+            filet = "" if gi == 0 else " avec-filet"
+            corps = (_entete_section(section, "Les articles du jour, à plat")
+                     if gi == 0 else "")
+            corps += f"<div class='{classe}{filet}'>{''.join(blocs)}</div>"
+            feuilles.append(_feuille(numero, section, corps))
+            numero += 1
+
     return ("<!doctype html><html lang='fr'><meta charset='utf-8'>"
             f"<title>{e(CONFIG['titre'])} - {e(_date_fr(TODAY))}</title>"
             f"<style>{css}</style><body><div class='publication'>"

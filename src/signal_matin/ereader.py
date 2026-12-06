@@ -25,6 +25,11 @@ SCREEN_PROFILES = {
     "medium": ("108mm", "144mm"),
     "large": ("120mm", "160mm"),
 }
+EREADER_FONT_PT = {
+    "small": "10pt",
+    "medium": "10.8pt",
+    "large": "11.6pt",
+}
 
 
 @dataclass(frozen=True)
@@ -352,8 +357,10 @@ def _chapters(edition: MorningEdition) -> list[EreaderChapter]:
 
 EPUB_CSS = """
 body { margin: 0 4%; color: #111; background: #fff; font-family: Georgia, serif;
-  line-height: 1.55; }
+  line-height: 1.55; hyphens: auto; -webkit-hyphens: auto; overflow-wrap: break-word; }
 h1 { margin: .3em 0; font-size: 2.2em; line-height: 1; }
+h1, h2, h3 { hyphens: none; -webkit-hyphens: none; }
+img { max-width: 100%; height: auto; }
 h2 { margin: 1.4em 0 .35em; font-size: 1.35em; line-height: 1.15; }
 p { margin: .55em 0; }
 a { color: inherit; text-decoration: underline; }
@@ -475,16 +482,32 @@ def render_ereader_html(edition: MorningEdition, profile: str = "medium") -> str
     if profile not in SCREEN_PROFILES:
         raise ValueError(f"Profil liseuse inconnu : {profile}")
     width, height = SCREEN_PROFILES[profile]
+    font_pt = EREADER_FONT_PT[profile]
     chapters = _chapters(edition)
-    body = "".join(
-        f'<section class="chapter"><header><p class="kicker">{_e(edition.edition.title)}</p>'
-        f'<h1>{_e(chapter.title)}</h1></header>{chapter.body}</section>'
-        for chapter in chapters
+    toc_items = "".join(
+        f'<li><a href="#chapter-{_e(chapter.slug)}">'
+        f'<span>{index}</span>{_e(chapter.title)}</a></li>'
+        for index, chapter in enumerate(chapters, start=1)
     )
+    toc = (
+        '<section class="chapter chapter-toc" id="sommaire"><header>'
+        f'<p class="kicker">{_e(edition.edition.title)}</p><h1>Sommaire</h1></header>'
+        f'<nav class="toc" aria-label="Sommaire"><ol>{toc_items}</ol></nav></section>'
+    )
+    sections = []
+    for index, chapter in enumerate(chapters):
+        sections.append(
+            f'<section class="chapter" id="chapter-{_e(chapter.slug)}"><header>'
+            f'<p class="kicker">{_e(edition.edition.title)}</p>'
+            f'<h1>{_e(chapter.title)}</h1></header>{chapter.body}</section>'
+        )
+        if index == 0:
+            sections.append(toc)
+    body = "".join(sections)
     css = EPUB_CSS + f"""
     @page {{ size: {width} {height}; margin: 8mm 7mm 9mm; }}
     html, body {{ margin: 0; padding: 0; background: #fff; color: #000; }}
-    body {{ font-size: 10.8pt; line-height: 1.46; }}
+    body {{ font-size: {font_pt}; line-height: 1.5; }}
     .chapter {{ break-before: page; }}
     .chapter:first-child {{ break-before: auto; }}
     .chapter > header {{ border-bottom: .45mm solid #000; margin-bottom: 4mm; }}
@@ -496,9 +519,16 @@ def render_ereader_html(edition: MorningEdition, profile: str = "medium") -> str
     h1, h2 {{ break-after: auto; break-inside: auto; }}
     .chapter > header h1 {{ break-after: avoid-page; break-inside: avoid; }}
     p {{ orphans: 3; widows: 3; }}
-    a {{ text-decoration: none; }}
+    li {{ orphans: 2; widows: 2; }}
+    a {{ text-decoration: none; color: #000; }}
     .answer {{ break-before: avoid; font-size: .88em; overflow-wrap: anywhere; }}
     .source-date {{ display: none; }}
+    .chapter-toc .toc ol {{ list-style: none; margin: 6mm 0 0; padding: 0; }}
+    .chapter-toc .toc li {{ margin: 0; }}
+    .chapter-toc .toc a {{ display: flex; align-items: baseline; gap: 4mm;
+      padding: 3.4mm 0; border-bottom: .2mm solid #000; font-size: 1.18em; }}
+    .chapter-toc .toc a span {{ min-width: 7mm; font-family: sans-serif;
+      font-size: .68em; font-weight: bold; }}
     """
     return f"""<!doctype html>
 <html lang="fr"><head><meta charset="utf-8"><title>{_e(edition.edition.title)}</title>

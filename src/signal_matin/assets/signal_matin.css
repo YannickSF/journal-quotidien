@@ -50,6 +50,7 @@ body {
 p, h1, h2, h3, ol, ul, figure, blockquote { margin-top: 0; }
 h1, h2, h3 { break-after: avoid; page-break-after: avoid; }
 article, section, aside, figure, li { break-inside: avoid; page-break-inside: avoid; }
+a { color: inherit; }
 
 .masthead { text-align: center; margin-bottom: 4.5mm; }
 .masthead-rule { border-top: .7mm solid var(--ink); border-bottom: var(--hairline) solid var(--ink); height: 1.6mm; }

@@ -135,7 +135,7 @@
 
   function rebalance(source, destination) {
     for (let attempt = 0; attempt < 4; attempt += 1) {
-      if (usedRatio(destination) >= 0.52 || usedRatio(source) <= 0.58) break;
+      if (usedRatio(destination) >= 0.62 || usedRatio(source) <= 0.50) break;
       const record = moveOneBlock(source, destination);
       if (!record) break;
       if (isOverflowing(destination)) {

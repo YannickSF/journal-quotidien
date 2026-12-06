@@ -214,6 +214,19 @@ _BOILERPLATE = [
     r"partager.{0,20}sur", r"suivez[- ]nous.{0,40}", r"tous droits r[ée]serv[ée]s",
     r"publicit[ée]{0,20}", r"mentions l[ée]gales.{0,40}", r"politique de confidentialit[ée]",
     r"your email address", r"sign up", r"subscribe to",
+    # bandeaux cookies / consentement (anglais et français), bornés à la phrase
+    r"we use cookies[^.]{0,120}", r"this (website|site|page) uses cookies[^.]{0,120}",
+    r"cookies? (help us|allow us|enable us|are used)[^.]{0,120}",
+    r"accept(ed|ing)? all[^.]{0,60}cookies?", r"agree[^.]{0,60}cookies?",
+    r"by (clicking|continuing|browsing|using this|closing this)[^.]{0,60}cookies?",
+    r"(manage|customi[sz]e|adjust|configure)[^.]{0,40}cookies?",
+    r"cookie (policy|preferences|settings|consent|banner|declaration)",
+    r"learn more (about|on) (our|these|the) cookies?",
+    r"our partners[^.]{0,100}", r"privacy (policy|notice|choices)",
+    r"terms of (use|service|sale)", r"GDPR", r"CCPA", r"RGPD",
+    r"tout accepter", r"tout refuser", r"refuser tout", r"j\u2019accepte", r"j'accepte",
+    r"en poursuivant[^.]{0,60}cookies?", r"acceptez nos cookies",
+    r"g[ée]rez vos cookies", r"param[èe]tres des cookies", r"consentement aux cookies",
 ]
 
 
@@ -363,21 +376,32 @@ def flux_rss() -> dict[str, list[dict]]:
 # ----------------------------------------------------------------- rendu ----
 
 CSS = """
-@page { size: A4; margin: 16mm 19mm; }
+@page { size: A4; margin: 22mm 19mm 18mm 19mm;
+        @top-left { content: "__TITRE__"; font-family: Georgia, 'Times New Roman', serif;
+                    font-size: 8.5pt; font-weight: bold; text-transform: uppercase;
+                    letter-spacing: 1.5px; }
+        @top-right { content: string(section); font-family: Georgia, 'Times New Roman', serif;
+                     font-size: 8.5pt; text-transform: uppercase; letter-spacing: 1.5px; }
+        @bottom-left { content: "__TITRE__ \u00b7 __VILLE__";
+                       font-family: Georgia, 'Times New Roman', serif; font-size: 8pt; }
+        @bottom-right { content: counter(page);
+                        font-family: Georgia, 'Times New Roman', serif; font-size: 8pt; } }
+@page une { @top-left { content: none; } @top-right { content: none; } }
+@page section { @top-left { content: none; } @top-right { content: none; } }
 body { font-family: Georgia, 'Times New Roman', serif; color: #141414;
        line-height: 1.5; font-size: 10.5pt; margin: 0; }
 
 /* --- feuilles --- */
 .sheet { page-break-after: always; }
 .sheet:last-child { page-break-after: auto; }
+.une-sheet { page: une; }
+.section-sheet { page: section; }
 .page-content { }
 .running-head { display: flex; justify-content: space-between; align-items: baseline;
                 font-size: 8.5pt; text-transform: uppercase; letter-spacing: 1.5px;
                 border-bottom: 2px solid #141414; padding-bottom: 4px;
                 margin-bottom: 12px; }
 .running-head strong { font-size: 10.5pt; font-variant: small-caps; letter-spacing: 2px; }
-.sheet-footer { display: flex; justify-content: space-between; font-size: 8pt;
-               border-top: 1px solid #141414; padding-top: 4px; margin-top: 14px; }
 
 /* --- entêtes de section (surtitre + titre) --- */
 .section-header { margin: 0 0 10px; }
@@ -385,7 +409,7 @@ body { font-family: Georgia, 'Times New Roman', serif; color: #141414;
                   letter-spacing: 2px; color: #555; font-style: italic; }
 .section-header h2 { font-size: 20pt; font-variant: small-caps; margin: 2px 0 0;
                      letter-spacing: 3px; border-bottom: 3px double #141414;
-                     padding-bottom: 5px; }
+                     padding-bottom: 5px; string-set: section content(); }
 
 /* --- manchette --- */
 .manchette { text-align: center; border-bottom: 4px double #141414;
@@ -448,30 +472,19 @@ body { font-family: Georgia, 'Times New Roman', serif; color: #141414;
                 border-bottom: 1px solid #141414; margin: 0 0 5px; padding-bottom: 2px; }
 .quiz p { font-size: 9.5pt; }
 
-/* --- disposition des pages de section : chaque page tient seule --- */
-.pleine-largeur, .cote-a-cote { break-inside: avoid; }
-.pleine-largeur.avec-filet, .cote-a-cote.avec-filet { border-top: 1px solid #999;
-                                                     margin-top: 10px; padding-top: 8px; }
-.cote-a-cote { display: flex; gap: 14px; }
-.cote-a-cote > article { flex: 1; }
-.cote-a-cote > article + article { border-left: 1px solid #141414; padding-left: 12px; }
-.cote-a-cote .colonnes { column-count: 1; }
-.cote-a-cote img { float: none; width: 100%; max-height: 24mm; height: auto;
-                   margin: 2px 0 4px; }
-
 /* --- pages thématiques --- */
 .page { page-break-before: always; }
 .page h1.section { text-align: center; font-variant: small-caps; font-size: 20pt;
                   border-bottom: 3px double #141414; padding-bottom: 5px;
                   margin: 0 0 12px; letter-spacing: 3px; }
-article.journal { margin: 14px 0; border-top: 1px solid #999; padding-top: 8px;
-                  break-inside: avoid; }
+article.journal { margin: 12px 0; border-top: 1px solid #999; padding-top: 6px;
+                  font-size: 9.5pt; }
 article.journal:first-of-type { border-top: none; }
 article.journal h2 { font-size: 15.5pt; margin: 0 0 3px; line-height: 1.2; }
 article.journal .meta { font-size: 9pt; color: #555; font-style: italic;
                        border-bottom: 1px dotted #999; padding-bottom: 4px;
                        margin-bottom: 6px; }
-article.journal p { margin: 5px 0; text-align: justify; }
+article.journal p { margin: 5px 0; text-align: justify; line-height: 1.45; }
 /* texte des articles sur deux colonnes : plus de fond par page */
 article.journal .colonnes { column-count: 2; column-gap: 18px;
                             column-rule: 1px solid #ccc; }
@@ -481,8 +494,9 @@ a { color: inherit; text-decoration: none; }
 /* --- images : compactes, habillées par le texte --- */
 .carte-une img { display: block; max-width: 70%; max-height: 55mm; width: auto;
                  height: auto; margin: 5px 0; border: 1px solid #141414; padding: 2px; }
-article.journal img { float: left; width: 52mm; height: auto; margin: 2px 8px 4px 0;
-                      border: 1px solid #141414; padding: 2px; }
+article.journal img { display: block; width: 100%; max-height: 40mm; height: auto;
+                      margin: 4px 0 6px; border: 1px solid #141414; padding: 2px;
+                      break-inside: avoid; }
 .carte img { width: 100%; max-height: 28mm; height: auto; margin: 3px 0 4px; }
 img { filter: grayscale(100%) contrast(1.05); }
 
@@ -498,6 +512,8 @@ footer.journal { text-align: center; font-size: 7.5pt; margin-top: 12px;
 """
 
 # Variante e-ink : noir/blanc pur, fort contraste, aucune couleur ni gris
+CSS = CSS.replace("__TITRE__", CONFIG["titre"]).replace("__VILLE__", CONFIG["ville"])
+
 CSS_EINK = CSS + """
 body { color: #000; background: #fff; }
 .source, article.journal .meta { color: #000; }
@@ -562,20 +578,6 @@ def _running_head(label: str) -> str:
     return (f"<header class='running-head'><strong>{html.escape(CONFIG['titre'])}</strong>"
             f"<span>{html.escape(label.upper())}</span>"
             f"<span>{html.escape(_date_fr(TODAY))}</span></header>")
-
-
-def _pied_page(numero: int) -> str:
-    return (f"<footer class='sheet-footer'>"
-            f"<span>{html.escape(CONFIG['titre'])} / {html.escape(CONFIG['ville'])}</span>"
-            f"<span>{numero}</span></footer>")
-
-
-def _feuille(numero: int, label: str, contenu: str, premiere: bool = False) -> str:
-    """Une feuille A4 : manchette (ou running head), contenu, pied de page."""
-    tete = _manchette() if premiere else _running_head(label)
-    return (f"<section class='sheet' data-page='{numero}'>{tete}"
-            f"<main class='page-content'>{contenu}</main>"
-            f"{_pied_page(numero)}</section>")
 
 
 def _libelle_meteo(code: int) -> str:
@@ -666,55 +668,54 @@ def _une(journal: dict) -> str:
             f"<div class='rubriques'>{rubriques}</div></div></div>")
 
 
-def _bloc_article(a: dict, section: str, limite: int) -> str:
-    """Un article de page thématique, texte tronqué selon son emplacement
-    (pleine largeur ou côte à côte) pour tenir sur sa page."""
+# Budget d'une section : assez de contenu pour tenir en 3 pages maximum
+CAP_PAGE = 3200        # caractères de texte par page de section (9.5pt, 2 colonnes)
+EQ_IMAGE = 1100        # coût d'une image pleine largeur, en équivalent caractères
+ENTETE_SECTION = 600   # running head + titre de section sur la première page
+MAX_PAGES_SECTION = 3
+
+
+def _limite_section(arts: list[dict]) -> list[dict]:
+    """Garde tous les articles mais, si la section déborde de
+    MAX_PAGES_SECTION pages, répartit le budget entre eux (textes tronqués)."""
+    budget = MAX_PAGES_SECTION * CAP_PAGE - ENTETE_SECTION
+    total = sum(len(a["texte"]) + (EQ_IMAGE if a.get("image") else 0) for a in arts)
+    if total <= budget:
+        return arts
+    images = sum(EQ_IMAGE for a in arts if a.get("image"))
+    par_article = max((budget - images) // len(arts), 400)
+    return [{**a, "texte": _truncate(a["texte"], par_article)} if len(a["texte"]) > par_article
+            else a for a in arts]
+
+
+def _bloc_article(a: dict, section: str) -> str:
+    """Un article pleine largeur, à plat : texte complet en deux colonnes,
+    puis l'image en bloc après le texte (aucun chevauchement)."""
     e = html.escape
+    img = f"<img src='{e(a['image'])}' alt=''>" if a.get("image") else ""
     return (f"<article class='journal'><p class='article-meta'>"
             f"{_ligne_source(a, section)}</p><h2>{e(a['titre'])}</h2>"
-            f"<div class='colonnes'>"
-            + (f"<img src='{e(a['image'])}' alt=''>" if a.get("image") else "")
-            + f"<p>{e(_truncate(a['texte'], limite))}</p></div>"
+            f"<div class='colonnes'><p>{e(a['texte'])}</p></div>{img}"
             f"<p class='suite'>Source : {e(a['lien'])}</p></article>")
 
 
 def page_html(journal: dict, css: str = CSS) -> str:
     """Le journal : une page 1 seule (manchette + briefing), puis chaque
-    thématique sur sa propre page (running head + pied de page), en
-    2 à 3 pages maximum par section : une page de tête avec un article
-    pleine largeur, puis deux articles côte à côte par page."""
+    thématique dans sa propre feuille commençant sur une nouvelle page,
+    en 2 à 3 pages maximum par section. Les articles y sont pleine largeur,
+    à plat, image après le texte. En-têtes et pieds de page courants sont
+    des margin boxes @page (le running head reprend le nom de la section)."""
     e = html.escape
-    feuilles = [_feuille(1, "Le briefing", _une(journal), premiere=True)]
-    numero = 2
+    feuilles = [f"<section class='sheet une-sheet'>{_manchette()}"
+                f"<main class='page-content'>{_une(journal)}</main></section>"]
     for section, arts in journal["flux"].items():
         if not arts:
             continue
-        n = len(arts)
-        groupes = []
-        if 1 + n // 2 <= 3:
-            # page de tête pleine largeur + paires : 3 pages max pour n <= 5
-            groupes.append((0, 1))
-            i = 1
-            while i < n:
-                groupes.append((i, min(2, n - i)))
-                i += 2
-        else:
-            # trop d'articles : paires seules, 3 pages max pour n <= 6
-            i = 0
-            while i < n:
-                groupes.append((i, min(2, n - i)))
-                i += 2
-        for gi, (debut, taille) in enumerate(groupes):
-            limite = 2400 if taille == 1 else 900
-            blocs = [_bloc_article(arts[k], section, limite)
-                     for k in range(debut, debut + taille)]
-            classe = "cote-a-cote" if taille == 2 else "pleine-largeur"
-            filet = "" if gi == 0 else " avec-filet"
-            corps = (_entete_section(section, "Les articles du jour, à plat")
-                     if gi == 0 else "")
-            corps += f"<div class='{classe}{filet}'>{''.join(blocs)}</div>"
-            feuilles.append(_feuille(numero, section, corps))
-            numero += 1
+        corps = (_running_head(section)
+                 + _entete_section(section, "Les articles du jour, à plat")
+                 + "".join(_bloc_article(a, section) for a in _limite_section(arts)))
+        feuilles.append(f"<section class='sheet section-sheet'>"
+                        f"<main class='page-content'>{corps}</main></section>")
 
     return ("<!doctype html><html lang='fr'><meta charset='utf-8'>"
             f"<title>{e(CONFIG['titre'])} - {e(_date_fr(TODAY))}</title>"

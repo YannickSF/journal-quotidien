@@ -58,8 +58,6 @@ CONFIG = {
     "flux_sans_filtre_langue": ["hnrss.org", "esa.int"],
     # Inclure les images des articles (photo RSS ou og:image du site)
     "images": True,
-    # Devise affichée sous le titre du journal
-    "devise": "Un matin informé, sans commencer par défiler.",
     # Récupérer le texte complet des articles depuis le site source
     "recuperer_texte": True,
     "longueur_article": 3500,   # caractères max par article dans les pages
@@ -100,6 +98,22 @@ DENSITES = {
     "standard":  {"articles": 4, "resume": 300},
     "extended":  {"articles": 6, "resume": 450},
 }
+
+# Devises du jour : une phrase de motivation différente chaque jour
+DEVISES = [
+    "Un café, une page, et la journée peut commencer.",
+    "Bien lire, c'est déjà bien agir.",
+    "Chaque matin est une page blanche.",
+    "L'information calme vaut mieux que le bruit du monde.",
+    "Un bon journal rend la journée plus claire.",
+    "Lire, c'est voyager sans bouger de chez soi.",
+    "La curiosité d'aujourd'hui fait la sagesse de demain.",
+    "Peu de bruit, beaucoup de sens.",
+    "Un esprit nourri rend la journée plus légère.",
+    "Commencez par ce qui compte vraiment.",
+    "La connaissance s'allume une page à la fois.",
+    "Aujourd'hui, choisissez d'être informé.",
+]
 
 # Banque de mots du jour : un mot différent chaque jour, en cyclant sur la liste
 MOTS_DU_JOUR = [
@@ -163,6 +177,11 @@ def agenda() -> list[dict]:
     except Exception as exc:
         print(f"[warn] agenda indisponible : {exc}", file=sys.stderr)
         return []
+
+
+def devise_du_jour() -> str:
+    """Une phrase de motivation, changée chaque jour de façon déterministe."""
+    return DEVISES[TODAY.timetuple().tm_yday % len(DEVISES)]
 
 
 def mot_du_jour() -> dict | None:
@@ -565,11 +584,12 @@ def _manchette() -> str:
             f"<div class='manchette-overline'><span>LE QUOTIDIEN PERSONNEL</span>"
             f"<span>{html.escape(CONFIG['ville'])}</span></div>"
             f"<h1 class='wordmark'>{wordmark}</h1>"
-            f"<p class='manchette-devise'>{html.escape(CONFIG['devise'])}</p>"
+            f"<p class='manchette-devise'>{html.escape(devise_du_jour())}</p>"
             f"<div class='edition-meta'>"
             f"<span>N° {CONFIG['numero']:04d}</span>"
             f"<span>{html.escape(_date_fr(TODAY).upper())}</span>"
-            f"<span>{html.escape(CONFIG['densite'].upper())}</span></div>"
+            f"<span><a href='journal-{TODAY.isoformat()}.pdf' title='Télécharger le PDF du jour'>"
+            f"{html.escape(CONFIG['densite'].upper())}</a></span></div>"
             f"</header>")
 
 

@@ -1,7 +1,6 @@
-feedparser==6.0.11
-requests==2.32.3
-weasyprint==63.1
-ebooklib==0.19
-google-api-python-client==2.149.0
-google-auth==2.35.0
-mistralai==1.4.0
+icalendar>=6.1
+playwright>=1.48
+pydantic>=2.9
+pypdf>=5.0
+python-dotenv>=1.0
+PyYAML>=6.0
